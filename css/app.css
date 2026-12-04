@@ -213,3 +213,4 @@ tr.void td{color:#999;text-decoration:line-through}
 @media print{.backbar{display:none!important}}
 
 label.chk{font-weight:400;display:flex;gap:8px;align-items:flex-start}label.chk input{width:auto;margin-top:3px}
+.receipt .fill-in.wrap.fs1{font-size:.92em;line-height:1.25}.receipt .fill-in.wrap.fs2{font-size:.84em;line-height:1.22}.receipt .fill-in.wrap.fs3{font-size:.76em;line-height:1.2}

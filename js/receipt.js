@@ -25,6 +25,9 @@ const Receipt = (() => {
     return r.toLowerCase().startsWith(p.toLowerCase()) ? r : p + ' – ' + r;
   }
 
+  /** the whole "on account of" text is printed: the longer it is, the smaller the writing, so it fits the space above the amount box */
+  const fitClass = (t) => { const n = String(t).length; return n <= 70 ? '' : n <= 130 ? 'fs1' : n <= 190 ? 'fs2' : 'fs3'; };
+
   function html(d, { duplicate = false } = {}) {
     const tx = tax(d);
     const s = Store.db.settings;
@@ -59,7 +62,7 @@ const Receipt = (() => {
       <div class="line">by Cash/UPI/Cheque No. <span class="fill-in">${instr}</span>
         dated <span class="fill-in" style="flex:0 0 26mm">${isCheque ? esc(fmtDate(d.chequeDate)) : ''}</span>
         drawn on <span class="fill-in">${isCheque ? esc(d.bankDrawn || '') : ''}</span></div>
-      <div class="line">on account of <span class="fill-in wrap">${esc(onAccount(d))}</span></div>
+      <div class="line">on account of <span class="fill-in wrap ${fitClass(onAccount(d))}">${esc(onAccount(d))}</span></div>
       <div class="r-foot">
         <div>
           <div class="amt-box"><div class="rs">₹</div><div class="val">${esc(Number(d.amount).toLocaleString('en-IN', { minimumFractionDigits: 2 }))}</div></div>

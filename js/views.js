@@ -138,6 +138,7 @@ const V = (() => {
       <div class="card-head"><h2>Dashboard</h2><span class="muted">FY ${esc(curFy)} · ${esc(fmtDate(td))}</span><div class="spacer"></div>
         ${can('donate') ? '<a class="btn primary" href="#/donate">+ New Donation</a>' : ''}
         <a class="btn" href="#/calendar">Booking Calendar</a></div>
+      ${secondAdminBox()}
       ${can('accounts') && Categorise.count() ? `<div class="warnbox">🏷️ <b>${Categorise.count()}</b> bank / Paytm entries (${inr(sum(Categorise.pending(), t => t.amount))}) were put under a guessed category. <a href="#/categorise">Tell the app what they are</a> – it takes one click per payee.</div>` : ''}
       ${daysSinceBackup === null || daysSinceBackup >= 7 ? `<div class="warnbox">💾 ${daysSinceBackup === null ? 'No backup has been taken yet.' : `Last backup was ${daysSinceBackup} days ago.`} Data is stored only in this browser – <a href="#/backup">download a backup now</a> and keep it on a pen-drive / Google Drive.</div>` : ''}
       <div class="kpis">
@@ -178,6 +179,7 @@ const V = (() => {
     }
     Charts.groupedBars($('#ch-month'), labels, [{ name: 'Income', color: '#257de0', values: inc }, { name: 'Expenses', color: '#f47230', values: exp }]);
     const group = (arr, k) => Object.entries(arr.reduce((a, d) => { a[d[k]] = (a[d[k]] || 0) + d.amount; return a; }, {})).map(([label, value]) => ({ label, value }));
+    $('#us-2nd') && ($('#us-2nd').onclick = () => secondAdmin(() => dashboard(el)));
     Charts.hbars($('#ch-purpose'), group(fyD, 'purpose'), { color: '#257de0' });
     Charts.hbars($('#ch-mode'), group(fyD, 'mode'), { color: '#00b894' });
   }
@@ -219,7 +221,7 @@ const V = (() => {
         <div class="grid g3 hidden" id="ref-fields">
           <label>UPI / UTR / Transaction ref. *<input name="upiRef" maxlength="40" value="${esc(params.ref || '')}"></label>
         </div>
-        <label>Remarks – printed on the receipt as “on account of”<input name="remarks" id="f-remarks" maxlength="200" value="${esc(remark0)}" placeholder="e.g. Annadaan – in memory of …">
+        <label>Remarks – printed on the receipt as “on account of”<input name="remarks" id="f-remarks" maxlength="250" value="${esc(remark0)}" placeholder="e.g. Annadaan – in memory of …">
           <span class="small muted" style="font-weight:400">Filled in from <b>On account of</b>. Type any other remark after it, e.g. “ – in memory of Late Sh. …”.</span></label>
         <div id="don-warn"></div>
         <div class="row" style="justify-content:flex-end"><button type="reset" class="btn">Clear</button><button class="btn primary" type="submit" id="don-save">Save &amp; Generate Receipt</button></div>
@@ -902,10 +904,27 @@ const V = (() => {
   }
 
   // ================= USERS =================
+  function addUserForm(pre = {}, done = () => {}) {
+    const m = modal(`<h3>${pre.role === 'admin' ? 'Add administrator' : 'Add user'}</h3><form id="us-form"><label>Full name<input name="name" required value="${esc(pre.name || '')}"></label><label>User ID<input name="username" required value="${esc(pre.username || '')}"></label>
+      <label>Role<select name="role">${Object.entries(ROLES).map(([k, v]) => `<option value="${k}" ${k === (pre.role || 'cashier') ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select></label>
+      <label>Temporary password<input name="password" type="text" required minlength="8" placeholder="at least 8 characters"></label><p class="small muted">Tell ${esc(pre.name || 'the user')} the user ID and this temporary password; they will be asked to set their own password at first sign-in.</p>
+      <div class="row" style="justify-content:flex-end"><button class="btn primary">Create user</button></div></form>`);
+    $('#us-form').onsubmit = async (e) => { e.preventDefault(); const x = formData(e.target); try { await Store.addUser(x); m.close(); toast(`${x.name} added as ${x.role === 'admin' ? 'administrator' : x.role}`, 'ok'); App.navBadges(); done(); } catch (er) { toast(er.message, 'bad'); } };
+  }
+  const activeAdmins = () => db().users.filter(u => u.role === 'admin' && u.active !== false);
+  /** Satish Bhat as the second administrator (so that changes can be approved by someone else) */
+  async function secondAdmin(done = () => {}) {
+    const u = db().users.find(x => /^satish/i.test(x.username) || /^satish bhat$/i.test(x.name || ''));
+    if (!u) return addUserForm({ name: 'Satish Bhat', username: 'satish', role: 'admin' }, done);
+    if (!(await ask('Second administrator', `Make <b>${esc(u.name)}</b> (user ID <b>${esc(u.username)}</b>) an administrator${u.active === false ? ' and enable the account' : ''}?`, { okText: 'Make administrator' }))) return;
+    try { if (u.active === false) await Store.setUserActive(u.id, true); if (u.role !== 'admin') await Store.setUserRole(u.id, 'admin'); toast(u.name + ' is now an administrator', 'ok'); done(); } catch (er) { toast(er.message, 'bad'); }
+  }
+  const secondAdminBox = () => can('users') && activeAdmins().length < 2 ? `<div class="warnbox">👥 There is only <b>one administrator</b>, so changes are not checked by a second person. <button class="btn sm primary" id="us-2nd">Add Satish Bhat as second administrator</button></div>` : '';
   const ROLES = { admin: 'Administrator – everything', accountant: 'Accountant – receipts, cancel, accounts, upload, bookings', cashier: 'Cashier – issue receipts, devotees, bookings', viewer: 'Viewer – dashboard & reports only' };
   function users(el) {
     if (!can('users')) return denied(el);
     el.innerHTML = `<div class="card-head"><h2>Users</h2><div class="spacer"></div><button class="btn primary" id="us-add">+ Add user</button></div>
+      ${secondAdminBox()}
       <div class="card"><table><tr><th>Name</th><th>User ID</th><th>Role</th><th>Status</th><th></th></tr>
       ${db().users.map(u => `<tr><td>${esc(u.name)}</td><td>${esc(u.username)}</td>
         <td><select data-role="${u.id}" ${u.id === Store.session.userId ? 'disabled' : ''}>${Object.keys(ROLES).map(r => `<option value="${r}" ${u.role === r ? 'selected' : ''}>${r}</option>`).join('')}</select></td>
@@ -913,13 +932,8 @@ const V = (() => {
         <td class="nowrap"><button class="btn sm" data-reset="${u.id}">Reset password</button> ${u.id !== Store.session.userId ? `<button class="btn sm ${u.active ? 'danger' : ''}" data-active="${u.id}">${u.active ? 'Disable' : 'Enable'}</button>` : ''}</td></tr>`).join('')}</table>
       <p class="small muted">${Object.entries(ROLES).map(([k, v]) => `<b>${k}</b>: ${esc(v.split('– ')[1])}`).join(' · ')}</p>
       <p class="small muted">Users are stored on this device. To use the same users and data on another computer, take a backup here and restore it there.</p></div>`;
-    $('#us-add').onclick = () => {
-      const m = modal(`<h3>Add user</h3><form id="us-form"><label>Full name<input name="name" required></label><label>User ID<input name="username" required></label>
-        <label>Role<select name="role">${Object.entries(ROLES).map(([k, v]) => `<option value="${k}" ${k === 'cashier' ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select></label>
-        <label>Temporary password<input name="password" type="text" required minlength="8"></label><p class="small muted">The user will be asked to change it at first sign-in.</p>
-        <div class="row" style="justify-content:flex-end"><button class="btn primary">Create user</button></div></form>`);
-      $('#us-form').onsubmit = async (e) => { e.preventDefault(); const x = formData(e.target); try { await Store.addUser(x); m.close(); toast('User created', 'ok'); users(el); } catch (er) { toast(er.message, 'bad'); } };
-    };
+    $('#us-add').onclick = () => addUserForm({}, () => users(el));
+    $('#us-2nd') && ($('#us-2nd').onclick = () => secondAdmin(() => users(el)));
     el.querySelectorAll('[data-reset]').forEach(b => b.onclick = () => {
       const u = db().users.find(x => x.id === b.dataset.reset);
       const m = modal(`<h3>Reset password – ${esc(u.name)}</h3><form id="rp-form"><label>New temporary password<input name="password" type="text" required minlength="8"></label><div class="row" style="justify-content:flex-end"><button class="btn primary">Reset</button></div></form>`);
