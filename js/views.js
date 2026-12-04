@@ -346,14 +346,16 @@ const V = (() => {
     const m = modal(`<div class="card-head"><h3>Receipt ${esc(d.receiptNo)}</h3>${d.status === 'void' ? '<span class="badge bad">CANCELLED</span>' : ''}</div>
       <div class="receipt-preview"><div id="rp">${Receipt.html(d, { duplicate: !fresh && d.printCount > 0 })}</div></div>
       <div class="row" style="justify-content:flex-end;margin-top:12px">
-        <button class="btn" id="r-wa">WhatsApp (image)</button><button class="btn" id="r-mail">Email (image)</button><button class="btn" id="r-img">⬇ Image</button>
+        <button class="btn" id="r-wa">WhatsApp (image)</button><button class="btn" id="r-mail">Email (image)</button><button class="btn" id="r-other">📤 Send to another number / email</button><button class="btn" id="r-img">⬇ Image</button>
         <button class="btn primary" id="r-print">🖨 Print${!fresh && d.printCount > 0 ? ' duplicate' : ''}</button></div>
+      <div class="small" id="r-sent" style="margin-top:8px">${Receipt.sentHTML(d)}</div>
       <p class="small muted">Tip: to save as PDF, choose “Save as PDF” in the print dialog. Paper: A5 landscape (or A4).</p>`, { wide: true });
     const fit = () => { const box = $('.receipt-preview'); const r = $('#rp .receipt'); if (!box || !r) return; const sc = Math.min(1, (box.clientWidth - 20) / r.offsetWidth); r.style.transform = `scale(${sc})`; $('#rp').style.height = (r.offsetHeight * sc) + 'px'; };
     setTimeout(fit, 30);
     $('#r-wa').onclick = () => Receipt.whatsapp(d);
     $('#r-mail').onclick = () => Receipt.email(d);
     $('#r-img').onclick = () => Receipt.saveImage(d);
+    $('#r-other').onclick = () => Receipt.pick(d, d.mobile || !d.email ? 'wa' : 'mail');
     setTimeout(() => Receipt.image(d).catch(() => {}), 400); // prepare the image now, so sharing is instant
     $('#r-print').onclick = async () => {
       const dupPrint = d.printCount > 0;
@@ -367,7 +369,7 @@ const V = (() => {
   // ================= RECEIPTS =================
   function receipts(el) {
     const s = S();
-    el.innerHTML = `<div class="card-head"><h2>Receipts</h2><div class="spacer"></div><button class="btn" id="rc-export">Export CSV</button></div>
+    el.innerHTML = `<div class="card-head"><h2>Receipts</h2><div class="spacer"></div><button class="btn" id="rc-sent">📤 Sent log</button><button class="btn" id="rc-export">Export CSV</button></div>
       <div class="card"><div class="toolbar">
         <input id="rc-q" placeholder="Search name / mobile / receipt no. / cheque">
         ${periodPicker('rc')}
@@ -412,6 +414,7 @@ const V = (() => {
         if (!reason) return; d.chequeStatus = 'bounced'; d.bounceReason = reason; await Store.commit('CHEQUE_BOUNCED', `${d.receiptNo} – ${reason}`); render();
       }
     };
+    $('#rc-sent').onclick = () => Receipt.sentLog();
     $('#rc-export').onclick = () => {
       U.download(`receipts_${today()}.csv`, U.toCSV([['Receipt No', 'Date', 'Name', 'Mobile', 'Email', 'Address', 'City', 'State', 'Postal Code', 'PAN', 'Purpose', 'Remarks', 'Amount', 'Mode', 'Cheque/DD No', 'Cheque Date', 'Drawn On', 'UPI/UTR Ref', 'Status', 'Cheque Status', 'Cancel Reason', 'Issued By', 'Issued At'],
         ...rows.map(d => [d.receiptNo, fmtDate(d.date), d.name, d.mobile, d.email, d.address, d.city || '', d.state || '', d.pin || '', d.pan, d.purpose, d.remarks, d.amount, d.mode, d.chequeNo, fmtDate(d.chequeDate), d.bankDrawn, d.upiRef, d.status, d.chequeStatus || '', d.voidReason || '', d.createdBy, U.fmtDT(d.createdAt)])]));

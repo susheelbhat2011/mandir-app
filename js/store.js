@@ -101,7 +101,7 @@ const Store = (() => {
       users: [],
       counters: {},
       devotees: [],
-      donations: [],
+      donations: [], sendLog: [],
       transactions: [],
       resources: officialResources(),
       bookings: [],

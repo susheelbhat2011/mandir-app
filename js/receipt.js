@@ -126,56 +126,117 @@ const Receipt = (() => {
   const canShareFile = (f) => { try { return !!(navigator.canShare && navigator.canShare({ files: [f] })); } catch (e) { return false; } };
   function download(f) { const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); }
   async function copyImage(f) { try { await navigator.clipboard.write([new ClipboardItem({ 'image/png': f })]); return true; } catch (e) { return false; } }
-  const waLink = (d) => 'https://wa.me/91' + d.mobile + '?text=' + encodeURIComponent(shareText(d));
+  const waLink = (no, d) => 'https://wa.me/91' + no + '?text=' + encodeURIComponent(shareText(d));
   // chat only, no typed message: a pre-filled message makes WhatsApp send just the text – the image is pasted instead
-  const waChat = (d) => 'https://wa.me/91' + d.mobile;
-  const mailLink = (d) => 'mailto:' + encodeURIComponent(d.email) + '?subject=' + encodeURIComponent('Donation Receipt ' + d.receiptNo + ' – ' + Store.db.settings.trustName) + '&body=' + encodeURIComponent(shareText(d) + '\n\nThe receipt is attached as an image.');
+  const waChat = (no) => 'https://wa.me/91' + no;
+  const mailLink = (to, d) => 'mailto:' + encodeURIComponent(to) + '?subject=' + encodeURIComponent('Donation Receipt ' + d.receiptNo + ' – ' + Store.db.settings.trustName) + '&body=' + encodeURIComponent(shareText(d) + '\n\nThe receipt is attached as an image.');
+  const VIA = { wa: 'WhatsApp', mail: 'Email' };
 
-  /** phone: the share sheet sends the image itself (choose WhatsApp / Gmail, then the donor);
-   *  computer: the image is copied + downloaded and the chat / email opens – paste (Ctrl+V) or attach it */
-  async function send(d, via) {
-    if (via === 'wa' && !d.mobile) return U.toast('No mobile number on this receipt.', 'bad');
-    if (via === 'mail' && !d.email) return U.toast('No email on this receipt.', 'bad');
+  /** every send is logged (receipt, channel, number / email, donor's own or another, who, when);
+   *  sending to another number never changes the donor's mobile / email in the database */
+  async function logSend(d, via, t, how) {
+    const db = Store.db; if (!db.sendLog) db.sendLog = [];
+    db.sendLog.push({ id: U.uid(), donationId: d.id, receiptNo: d.receiptNo, donor: d.name, via: VIA[via], to: t.to, toName: t.name || '', other: !!t.other, how,
+      at: Date.now(), by: Store.session ? Store.session.username : '', byName: Store.session ? Store.session.name : '' });
+    try { await Store.commit('RECEIPT_SENT', `${d.receiptNo} by ${VIA[via]} to ${t.to}${t.other ? ' (not the donor\'s own' + (t.name ? ': ' + t.name : '') + ')' : ''}`); } catch (e) { U.toast(e.message, 'bad'); }
+    const box = U.$('#r-sent'); if (box) box.innerHTML = sentHTML(d);
+  }
+  const sends = (d) => (Store.db.sendLog || []).filter(x => x.donationId === d.id).sort((a, b) => b.at - a.at);
+  function sentHTML(d) {
+    const l = sends(d); if (!l.length) return '<span class="muted">Not sent yet.</span>';
+    return '<b>Sent:</b> ' + l.map(x => `${esc(x.via)} → ${esc(x.to)}${x.other ? ` <span class="badge info">other${x.toName ? ': ' + esc(x.toName) : ''}</span>` : ''} <span class="muted">(${esc(U.fmtDT(x.at))}, ${esc(x.byName || x.by)})</span>`).join(' · ');
+  }
+
+  /** t = { to, other, name } – the number / email this receipt goes to */
+  async function send(d, via, t) {
+    t = t || { to: via === 'wa' ? d.mobile : d.email, other: false };
+    if (!t.to) return pick(d, via);
     U.toast('Preparing the receipt image…');
     let f;
     try { f = await image(d); }
-    catch (e) { U.toast(e.message + ' Sending as text instead.', 'bad'); return via === 'wa' ? window.open(waLink(d), '_blank', 'noopener') : (location.href = mailLink(d)); }
+    catch (e) {
+      U.toast(e.message + ' Sending as text instead.', 'bad');
+      if (via === 'wa') window.open(waLink(t.to, d), '_blank', 'noopener'); else location.href = mailLink(t.to, d);
+      return logSend(d, via, t, 'text only');
+    }
     const text = shareText(d);
     const share = async () => {
-      try { await navigator.share(via === 'wa' ? { files: [f] } : { files: [f], title: 'Receipt ' + d.receiptNo, text }); return true; }
-      catch (e) { return e.name === 'AbortError' ? true : e.name === 'NotAllowedError' ? null : false; }
+      try { await navigator.share(via === 'wa' ? { files: [f] } : { files: [f], title: 'Receipt ' + d.receiptNo, text }); await logSend(d, via, t, 'image (share)'); return true; }
+      catch (e) { return e.name === 'AbortError' ? 'abort' : e.name === 'NotAllowedError' ? null : false; }
     };
     if (isPhone() && canShareFile(f)) {
       const r = await share();
-      if (r) { U.toast(via === 'wa' ? 'Choose WhatsApp, then ' + (d.name || 'the donor') + ' (' + d.mobile + ')' : 'Choose your email app; the donor\'s email is ' + d.email, 'ok'); return; }
-      if (r === null) return choose(d, via, f, share, true); // the phone wants a fresh tap
+      if (r === true) { U.toast(via === 'wa' ? 'Choose WhatsApp, then ' + (t.other ? (t.name || 'the contact') : (d.name || 'the donor')) + ' (' + t.to + ')' : 'Choose your email app and send it to ' + t.to, 'ok'); return; }
+      if (r === 'abort') return;
+      if (r === null) return choose(d, via, t, f, share, true); // the phone wants a fresh tap
     }
     const copied = await copyImage(f); download(f);
-    if (via === 'wa') window.open(waChat(d), '_blank', 'noopener'); else location.href = mailLink(d);
-    choose(d, via, f, share, false, copied);
+    if (via === 'wa') window.open(waChat(t.to), '_blank', 'noopener'); else location.href = mailLink(t.to, d);
+    await logSend(d, via, t, via === 'mail' ? 'image (email opened)' : 'image (' + (copied ? 'copied to paste' : 'downloaded to attach') + ')');
+    choose(d, via, t, f, share, false, copied);
   }
-  function choose(d, via, f, share, phoneTap, copied) {
+  function choose(d, via, t, f, share, phoneTap, copied) {
     const url = URL.createObjectURL(f);
-    const m = U.modal(`<h3>${via === 'wa' ? 'WhatsApp' : 'Email'} receipt ${esc(d.receiptNo)}</h3>
+    const who = t.other ? `<b>${esc(t.to)}</b>${t.name ? ' (' + esc(t.name) + ')' : ''}` : `<b>${esc(d.name)}</b> (${esc(t.to)})`;
+    const m = U.modal(`<h3>${VIA[via]} receipt ${esc(d.receiptNo)}</h3>
       <img src="${url}" alt="Receipt image" style="width:100%;border:1px solid #ddd;border-radius:6px;margin-bottom:10px">
-      ${phoneTap ? `<p>Tap <b>Send receipt image</b> and choose <b>${via === 'wa' ? 'WhatsApp' : 'your email app'}</b>, then ${via === 'wa' ? `<b>${esc(d.name)}</b> (${esc(d.mobile)})` : `send it to <b>${esc(d.email)}</b>`}.</p>`
-        : via === 'wa' ? `<p>The donor's WhatsApp chat (${esc(d.mobile)}) has opened. ${copied ? 'The receipt <b>image is copied</b>: click in the message box of the chat, press <b>Ctrl+V</b> (Mac: ⌘+V) – the receipt picture appears – then press <b>Send</b>.' : 'Click 📎 (or +) in the chat → <b>Photos &amp; videos</b> → choose the receipt image from <b>Downloads</b> → <b>Send</b>.'}</p>
+      ${phoneTap ? `<p>Tap <b>Send receipt image</b> and choose <b>${via === 'wa' ? 'WhatsApp' : 'your email app'}</b>, then ${via === 'wa' ? who : `send it to <b>${esc(t.to)}</b>`}.</p>`
+        : via === 'wa' ? `<p>The WhatsApp chat of ${who} has opened. ${copied ? 'The receipt <b>image is copied</b>: click in the message box of the chat, press <b>Ctrl+V</b> (Mac: ⌘+V) – the receipt picture appears – then press <b>Send</b>.' : 'Click 📎 (or +) in the chat → <b>Photos &amp; videos</b> → choose the receipt image from <b>Downloads</b> → <b>Send</b>.'}</p>
           <p class="small muted">The image is also saved in your <b>Downloads</b> folder as <b>${esc(f.name)}</b> – you can attach it with the 📎 button. If the chat did not open, use the button below.</p>`
-        : `<p>Your email app has opened with the receipt message to <b>${esc(d.email)}</b>. <b>Attach</b> the receipt image <b>${esc(f.name)}</b> from your <b>Downloads</b> folder${copied ? ' (in Gmail / Outlook on the web you can also paste it with <b>Ctrl+V</b>)' : ''}, then send.</p>`}
+        : `<p>Your email app has opened with the receipt message to <b>${esc(t.to)}</b>. <b>Attach</b> the receipt image <b>${esc(f.name)}</b> from your <b>Downloads</b> folder${copied ? ' (in Gmail / Outlook on the web you can also paste it with <b>Ctrl+V</b>)' : ''}, then send.</p>`}
       <div class="row" style="justify-content:flex-end;flex-wrap:wrap">
         ${canShareFile(f) ? `<button class="btn ${phoneTap ? 'primary' : ''}" id="rs-share">${phoneTap ? 'Send receipt image' : 'Share… (other apps)'}</button>` : ''}
         ${phoneTap ? '' : `${via === 'wa' ? '<button class="btn" id="rs-copy">📋 Copy image again</button>' : ''}<button class="btn" id="rs-open">${via === 'wa' ? 'Open WhatsApp chat' : 'Open email again'}</button><button class="btn" id="rs-dl">Download image</button>`}
         <button class="btn primary" id="rs-done">Done</button></div>`, { onClose: () => URL.revokeObjectURL(url) });
     const b = (id) => U.$('#' + id);
-    b('rs-share') && (b('rs-share').onclick = async () => { const r = await share(); if (r) m.close(); });
-    b('rs-open') && (b('rs-open').onclick = async () => { if (via === 'wa') { await copyImage(f); window.open(waChat(d), '_blank', 'noopener'); } else location.href = mailLink(d); });
+    b('rs-share') && (b('rs-share').onclick = async () => { const r = await share(); if (r === true) m.close(); });
+    b('rs-open') && (b('rs-open').onclick = async () => { if (via === 'wa') { await copyImage(f); window.open(waChat(t.to), '_blank', 'noopener'); } else location.href = mailLink(t.to, d); });
     b('rs-copy') && (b('rs-copy').onclick = async () => { U.toast(await copyImage(f) ? 'Receipt image copied – press Ctrl+V in the chat' : 'Copy not allowed here – attach the downloaded image', 'ok'); });
     b('rs-dl') && (b('rs-dl').onclick = () => download(f));
     b('rs-done').onclick = () => m.close();
   }
+
+  /** send to another mobile number / email (a family member, the company, etc.) */
+  function pick(d, via = 'wa') {
+    const used = [...new Map(sends(d).filter(x => x.other).map(x => [x.to, x])).values()];
+    const m = U.modal(`<h3>Send receipt ${esc(d.receiptNo)} to another number / email</h3>
+      <p class="small">Donor: <b>${esc(d.name)}</b>${d.mobile ? ' · ' + esc(d.mobile) : ''}${d.email ? ' · ' + esc(d.email) : ''}. The donor's own mobile and email in the database are <b>not changed</b>; this send is recorded in the receipt's sent log.</p>
+      <form id="sp-form" autocomplete="off">
+        <div class="grid g2"><label>Send by<select name="via"><option value="wa" ${via === 'wa' ? 'selected' : ''}>WhatsApp (image)</option><option value="mail" ${via === 'mail' ? 'selected' : ''}>Email (image)</option></select></label>
+        <label><span id="sp-tol">${via === 'wa' ? 'Mobile number' : 'Email ID'}</span> *<input name="to" required list="sp-used"></label></div>
+        <label>Name / relation (optional, for the log)<input name="name" maxlength="60" placeholder="e.g. son – Rahul, company accounts"></label>
+        <datalist id="sp-used">${used.map(x => `<option value="${esc(x.to)}">${esc(x.toName || '')}</option>`).join('')}</datalist>
+        <div class="row" style="justify-content:flex-end"><button class="btn primary">Send</button></div></form>`);
+    const f = U.$('#sp-form');
+    f.via.onchange = () => { U.$('#sp-tol').textContent = f.via.value === 'wa' ? 'Mobile number' : 'Email ID'; f.to.value = ''; };
+    f.onsubmit = (e) => {
+      e.preventDefault(); const v = f.via.value; let to = f.to.value.trim();
+      if (v === 'wa') { if (!U.isMobile(to)) return U.toast('Enter a valid 10-digit mobile number.', 'bad'); to = U.cleanMobile(to); }
+      else { if (!to || !U.isEmail(to)) return U.toast('Enter a valid email ID.', 'bad'); to = to.toLowerCase(); }
+      const own = v === 'wa' ? to === d.mobile : to === String(d.email || '').toLowerCase();
+      m.close(); send(d, v, { to, other: !own, name: own ? '' : f.name.value.trim() });
+    };
+    const used0 = used.find(x => (via === 'wa') === /^\d+$/.test(x.to)); if (used0) f.to.placeholder = 'used before: ' + used0.to;
+  }
+
+  /** all sends – newest first */
+  function sentLog() {
+    const all = [...(Store.db.sendLog || [])].sort((a, b) => b.at - a.at);
+    const row = (x) => `<tr><td class="nowrap">${esc(U.fmtDT(x.at))}</td><td class="nowrap">${esc(x.receiptNo)}</td><td>${esc(x.donor)}</td><td>${esc(x.via)}</td><td>${esc(x.to)}</td><td>${x.other ? 'Other' + (x.toName ? ': ' + esc(x.toName) : '') : 'Donor'}</td><td>${esc(x.how)}</td><td>${esc(x.byName || x.by)}</td></tr>`;
+    const m = U.modal(`<div class="card-head"><h3>📤 Receipts sent – log</h3><div class="spacer"></div><button class="btn sm" id="sl-csv" style="margin-right:34px">Export CSV</button></div>
+      <input id="sl-q" placeholder="Search receipt no. / donor / number / email" style="margin-bottom:8px">
+      <p class="small muted">Recorded when the app opened WhatsApp / email (or the phone's share menu) for that number or email.</p>
+      <div class="table-wrap" style="max-height:60vh"><table><thead><tr><th>Date &amp; time</th><th>Receipt</th><th>Donor</th><th>Via</th><th>To</th><th>Donor / other</th><th>How</th><th>Sent by</th></tr></thead><tbody id="sl-body"></tbody></table></div>`, { wide: true });
+    const render = () => { const q = U.$('#sl-q').value.trim().toLowerCase(); const l = all.filter(x => !q || [x.receiptNo, x.donor, x.to, x.toName, x.byName].join(' ').toLowerCase().includes(q)); U.$('#sl-body').innerHTML = l.map(row).join('') || '<tr><td colspan="8" class="muted">Nothing sent yet.</td></tr>'; };
+    U.$('#sl-q').oninput = render; render();
+    U.$('#sl-csv').onclick = () => U.download(`receipts_sent_${new Date().toISOString().slice(0, 10)}.csv`, U.toCSV([['Date & time', 'Receipt No', 'Donor', 'Via', 'To', 'Donor / other', 'Name / relation', 'How', 'Sent by (user)'],
+      ...all.map(x => [U.fmtDT(x.at), x.receiptNo, x.donor, x.via, x.to, x.other ? 'Other' : 'Donor', x.toName, x.how, x.byName || x.by])]));
+    return m;
+  }
+
   const whatsapp = (d) => send(d, 'wa');
   const email = (d) => send(d, 'mail');
   async function saveImage(d) { try { download(await image(d)); } catch (e) { U.toast(e.message, 'bad'); } }
 
-  return { html, print, whatsapp, email, shareText, tax, onAccount, image, saveImage };
+  return { html, print, whatsapp, email, shareText, tax, onAccount, image, saveImage, pick, sentHTML, sentLog };
 })();
