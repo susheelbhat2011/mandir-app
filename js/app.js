@@ -11,7 +11,7 @@ const App = (() => {
   function can(p) { const s = Store.session; if (!s) return false; const list = PERMS[s.role] || []; return list.includes('*') || list.includes(p); }
 
   const ROUTES = {
-    dashboard: V.dashboard, donate: V.donate, receipts: V.receipts, devotees: V.devotees, calendar: Bookings.calendar, bookings: Bookings.list, mis: MIS.donors, analysis: MIS.expenses, reconcile: Recon.view, audited: Audited.view, categorise: Categorise.view,
+    dashboard: V.dashboard, donate: V.donate, receipts: V.receipts, devotees: V.devotees, calendar: Bookings.calendar, bookings: Bookings.list, mis: MIS.donors, analysis: MIS.expenses, reconcile: Recon.view, audited: Audited.view, categorise: Categorise.view, cloud: CloudView.view,
     accounts: V.accounts, import: V.importView, reports: V.reports, settings: V.settings, users: V.users, backup: V.backup, audit: V.audit,
   };
 
@@ -52,11 +52,41 @@ const App = (() => {
     $('#user-chip').textContent = `${s.name} · ${s.role}`; $('#user-chip').title = 'My sign-in: passcode, remember user ID, password'; $('#user-chip').style.cursor = 'pointer';
     $$('#sidebar a[data-perm]').forEach(a => a.classList.toggle('hidden', !can(a.dataset.perm)));
     try { const n = V.normalizeDevotees(); if (n) Store.commit('MIGRATE_DEVOTEES', n + ' records split into title / first / last name and address lines'); } catch (e) { console.error(e); }
-    brand(); startIdleTimer(); route();
+    brand(); startIdleTimer(); route(); cloudChip(); startPolling();
     if (s.mustChange) setTimeout(() => V.changePassword(true), 300);
   }
 
-  function signOut(reason) {
+  // ---- cloud sync ----
+  let pollTimer = null, pendingRender = false;
+  /** remote changes are applied only when the user is not in the middle of something */
+  function canApplyRemote() {
+    if (!$('#modal').classList.contains('hidden')) return false;
+    return ![...document.querySelectorAll('#view form input, #view form textarea, #view form select')].some(i =>
+      i.type === 'checkbox' || i.type === 'radio' ? i.checked !== i.defaultChecked : i.tagName === 'SELECT' ? [...i.options].some(o => o.selected !== o.defaultSelected) : i.type !== 'file' && i.value !== i.defaultValue);
+  }
+  function cloudChip(st) {
+    const c = $('#cloud-chip'); if (!c) return; st = st || Store.cloud.status;
+    const show = Store.cloud.enabled && !!Store.session;
+    c.className = 'cloud-chip ' + (st.state || '') + (show ? '' : ' hidden');
+    const pending = Store.cloud.status.pending;
+    c.textContent = st.state === 'syncing' ? '⟳ Syncing' : st.state === 'ok' ? (pending ? '☁️ ' + pending + ' to upload' : '☁️ Synced') : '⚠ Offline';
+    c.title = st.error || ('Last synced ' + (st.at ? new Date(st.at).toLocaleTimeString() : 'never'));
+  }
+  function afterSync(r) {
+    if (!r) return;
+    if (r.renumbered && r.renumbered.length) toast('Another device used the same number at the same moment – changed: ' + r.renumbered.map(x => x.from + ' → ' + x.to).join(', '), 'bad');
+    if (r.applied) { if (canApplyRemote()) { const y = window.scrollY; route(); window.scrollTo(0, y); } else pendingRender = true; navBadges(); }
+  }
+  function startPolling() {
+    stopPolling(); if (!Store.cloud.enabled) return;
+    pollTimer = setInterval(syncTick, 20000);
+  }
+  function syncTick() { if (!Store.session || !Store.cloud.enabled || document.visibilityState !== 'visible') return; Store.cloud.sync({ canApply: canApplyRemote }).then(afterSync).catch(() => {}); }
+  function stopPolling() { clearInterval(pollTimer); }
+
+  async function signOut(reason) {
+    if (Store.cloud.enabled && Store.session) { try { await Promise.race([Store.cloud.flush(), new Promise(r => setTimeout(r, 6000))]); } catch (e) { /* offline – uploads at next sign-in */ } }
+    stopPolling();
     Store.logout(); stopIdleTimer();
     $('#app').classList.add('hidden'); $('#view').innerHTML = ''; U.closeModal();
     showAuth('login');
@@ -205,6 +235,11 @@ const App = (() => {
       catch (er) { alert(er.message); }
     };
     $('#logout-btn').onclick = () => signOut();
+    $$('.join-link').forEach(a => a.onclick = (e) => { e.preventDefault(); CloudView.joinDialog(); });
+    Store.cloud.onChange(cloudChip);
+    document.addEventListener('visibilitychange', syncTick); window.addEventListener('online', syncTick);
+    // a modal closed / form submitted → apply waiting remote changes
+    setInterval(() => { if (pendingRender && Store.session && canApplyRemote()) { pendingRender = false; const y = window.scrollY; route(); window.scrollTo(0, y); } }, 3000);
     $('#menu-toggle').onclick = () => $('#sidebar').classList.toggle('open');
     $('#user-chip').onclick = mySignIn;
     $('#nav-mysignin').onclick = (e) => { e.preventDefault(); $('#sidebar').classList.remove('open'); mySignIn(); };
@@ -214,5 +249,5 @@ const App = (() => {
   }
 
   document.addEventListener('DOMContentLoaded', boot);
-  return { can, brand, signOut, route, navBadges, install, mySignIn };
+  return { can, brand, signOut, route, navBadges, install, mySignIn, afterSync, canApplyRemote, startPolling };
 })();

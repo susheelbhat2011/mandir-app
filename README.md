@@ -35,16 +35,37 @@ A web app that runs from **GitHub Pages**: no server and no monthly cost. Open i
    - Check **Settings** (trust details, PAN/80G, opening cash and bank balances, venues and pujas with your real rates).
    - Add users under **Users** (for example, a cashier for the counter and an accountant).
 
+## ☁️ Cloud sync – all devices share the same data
+
+The app can keep one **encrypted** copy of the data in a free Supabase database, so every computer and phone of the trust works on the same receipts, devotees, accounts and bookings.
+
+**One-time setup (administrator, about 10 minutes)**
+1. Sign up at <https://supabase.com> (free). Click **New project**, name it `mandir-trust`, choose region **South Asia (Mumbai)**, and set a database password.
+2. Open **SQL Editor → New query**, paste the contents of [`supabase/setup.sql`](supabase/setup.sql) (the app's *Cloud Sync* screen has a **Copy setup script** button), and click **Run**.
+3. Open **Project Settings → API Keys** and copy the **Project URL** and the **anon / publishable** key. Never copy the *service_role / secret* key.
+4. In the app, open **☁️ Cloud Sync**, paste both, and click **Connect**. Do this on the device with the complete, latest data. The app then shows a **device link code**.
+5. On every other device, open the app, choose **"Connect this device to the trust's cloud"** on the sign-in screen, paste the link code, and sign in with that person's own user ID and password.
+
+**How it works**
+- Only encrypted data leaves the devices. Supabase cannot read it; only the users' passwords unlock it.
+- Every device keeps its own copy and syncs every 20 seconds, as well as after each save and at sign-in and sign-out. A short internet cut does not stop work: changes upload when the connection returns.
+- Changes are merged record by record, so two people working at the same time keep both sets of work.
+- **Receipt and booking numbers are never duplicated.** A number is issued only after checking the cloud. Without internet the app refuses to number a receipt (an admin can allow offline receipts; a clash is then fixed by giving the offline receipt the next free number, recorded in the Audit Log).
+- Users, password changes and settings sync too. The 6-digit passcode stays per device.
+- The cloud keeps earlier versions for 60 days (table `sgsmt_vault_history`), in case something needs recovering.
+- On the free Supabase plan, a project that is not used for 7 days is paused. Open the Supabase dashboard and click **Restore** if that happens. Daily use keeps it active.
+- Keep taking a **Backup** now and then. It is a separate, offline safety copy.
+
 ## ⚠️ Important: where the data is kept
 
-GitHub Pages hosts only the **app**. **The data is saved inside the browser on the computer where it was entered** (encrypted), not on GitHub.
+GitHub Pages hosts only the **app**. Without cloud sync, **the data is saved only inside the browser on the computer where it was entered** (encrypted), not on GitHub. With cloud sync it is also kept (encrypted) in the trust's Supabase project.
 
 - Use **one main computer/browser** for the counter. Do not clear that browser's "site data".
 - Go to **Backup → Download backup** at least once a week, and daily during festivals. Keep copies on a pen-drive and in Google Drive or email.
 - To move to another computer, or to give the accountant a copy: open the app there, click **Restore from a backup file**, then sign in with the same user ID and password.
 - The dashboard shows a reminder when no backup has been taken for 7 days.
 
-If several people need to enter data **at the same time from different places**, the app needs a small cloud database (for example, the free Supabase tier). That is a possible next step.
+To let several people work on the same data from different places, set up **Cloud sync** (above).
 
 ## Security
 
@@ -76,6 +97,9 @@ js/bookings.js      booking calendar, bookings, blocking, venue/puja setup
 js/mis.js           donor MIS, donor statements, expense comparison
 js/recon.js         bank statement & Paytm report reconciliation, posting to accounts
 js/pdfstmt.js       reads bank statement PDFs (with running-balance check)
+js/merge.js         three-way merge used by cloud sync
+js/cloudview.js     Cloud Sync screen, device link code, joining a device
+supabase/setup.sql  database script for the trust's Supabase project
 js/categorise.js    payee-wise categorisation queue, entry editing
 js/audited.js       audited balance sheet / I&E upload and comparison
 vendor/             Mozilla pdf.js 4.10 (Apache-2.0), used offline to read PDFs

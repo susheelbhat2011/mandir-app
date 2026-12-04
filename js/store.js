@@ -46,20 +46,25 @@ const Store = (() => {
     const salt = rand(16), iv = rand(12);
     const k = await kek(password, salt);
     const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, k, rawKey);
-    return { salt: b64(salt), iv: b64(iv), ct: b64(ct), iter: ITER };
+    return { salt: b64(salt), iv: b64(iv), ct: b64(ct), iter: ITER, at: Date.now() };
   }
   async function unwrap(w, password) {
     const k = await kek(password, unb64(w.salt));
     return new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(w.iv) }, k, unb64(w.ct)));
   }
   async function setKey(raw) { rawKey = raw; dataKey = await crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['encrypt', 'decrypt']); }
+  // gzip before encrypting (smaller backups and cloud uploads); older uncompressed records still open
+  const canZip = typeof CompressionStream !== 'undefined';
+  const pipe = async (bytes, stream) => new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(stream)).arrayBuffer());
   async function encryptData(obj, key = dataKey) {
-    const iv = rand(12);
-    const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, enc.encode(JSON.stringify(obj)));
-    return { iv: b64(iv), ct: b64(ct) };
+    const iv = rand(12); let pt = enc.encode(JSON.stringify(obj)), z = 0;
+    if (canZip) { pt = await pipe(pt, new CompressionStream('gzip')); z = 1; }
+    const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, pt);
+    return z ? { iv: b64(iv), ct: b64(ct), z } : { iv: b64(iv), ct: b64(ct) };
   }
   async function decryptData(rec) {
-    const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(rec.iv) }, dataKey, unb64(rec.ct));
+    let pt = new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(rec.iv) }, dataKey, unb64(rec.ct)));
+    if (rec.z) pt = await pipe(pt, new DecompressionStream('gzip'));
     return JSON.parse(dec.decode(pt));
   }
 
@@ -112,6 +117,8 @@ const Store = (() => {
     idb = await open();
     try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch (e) { /* optional */ }
     auth = await get('auth');
+    cloud = (await get('cloud')) || null;
+    if (cloud) { try { await cloudRefreshAuth(); } catch (e) { cloudStatus('offline', e.message); } }
     return auth && auth.users && auth.users.length ? 'login' : 'setup';
   }
 
@@ -155,6 +162,7 @@ const Store = (() => {
     try { state.db = await decryptData(rec); } catch (e) { logout(true); throw new Error('Could not open the data with this sign-in. Please use your password.'); }
     rev = rec.rev || 0;
     migrate(state.db);
+    if (cloud) { try { await cloudSync({ force: true, timeout: 12000 }); } catch (e) { cloudStatus('offline', e.message); } }
     const u = state.db.users.find(x => x.id === a.id);
     if (!u || !u.active) { logout(true); throw new Error('This user has been disabled. Contact the administrator.'); }
     a.failed = 0; a.lockedUntil = 0; await put('auth', auth);
@@ -282,6 +290,7 @@ const Store = (() => {
       const recd = await encryptData(snapshot, key); recd.rev = ++rev; recd.savedAt = Date.now();
       await put('data', recd);
       chan && chan.postMessage({ rev });
+      if (cloud) { cloud.seq = (cloud.seq || 0) + 1; await put('cloud', cloud); scheduleSync(); }
     });
     return saving.catch(e => { U.toast(e.message, 'bad'); saving = Promise.resolve(); throw e; });
   }
@@ -328,12 +337,165 @@ const Store = (() => {
   }
 
   // ---------- numbering ----------
-  function nextNo(kind, dateISO) {
-    const s = state.db.settings; const f = U.fy(dateISO);
-    const key = kind + ':' + f; state.db.counters[key] = (state.db.counters[key] || 0) + 1;
+  function nextNo(kind, dateISO, d = state.db) {
+    const s = d.settings; const f = U.fy(dateISO);
+    const key = kind + ':' + f; d.counters[key] = (d.counters[key] || 0) + 1;
     const prefix = kind === 'R' ? s.receiptPrefix : s.bookingPrefix;
-    return `${prefix}/${f}/${String(state.db.counters[key]).padStart(kind === 'R' ? 5 : 4, '0')}`;
+    return `${prefix}/${f}/${String(d.counters[key]).padStart(kind === 'R' ? 5 : 4, '0')}`;
   }
+
+  // ======================= CLOUD SYNC =======================
+  // One encrypted copy of the database lives in the trust's Supabase project. Each device keeps working
+  // on its own copy and syncs: pull → three-way merge (by record id) → push with compare-and-swap.
+  let cloud = null, cloudTimer = null, cloudBusy = null, prefetched = null;
+  const cloudState = { state: 'off', at: 0, error: '', renumbered: [] };
+  const listeners = new Set();
+  function cloudStatus(st, err) { cloudState.state = st; if (err !== undefined) cloudState.error = err || ''; if (st === 'ok') cloudState.at = Date.now(); listeners.forEach(f => { try { f(cloudState); } catch (e) { /* ignore */ } }); }
+  const b64u = (bytes) => b64(bytes).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  async function rpc(fn, args, timeout = 20000, c = cloud) {
+    const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), timeout);
+    const h = { 'Content-Type': 'application/json', apikey: c.k };
+    if (/^eyJ/.test(c.k)) h.Authorization = 'Bearer ' + c.k; // legacy "anon" JWT key
+    let res;
+    try { res = await fetch(c.u.replace(/\/+$/, '') + '/rest/v1/rpc/' + fn, { method: 'POST', headers: h, body: JSON.stringify(args), signal: ctl.signal, cache: 'no-store' }); }
+    catch (e) { throw new Error(e.name === 'AbortError' ? 'The cloud did not answer in time (slow or no internet).' : 'No internet connection to the cloud.'); }
+    finally { clearTimeout(t); }
+    const txt = await res.text(); let body = null; try { body = JSON.parse(txt); } catch (e) { /* not json */ }
+    if (!res.ok) {
+      const msg = (body && (body.message || body.hint)) || txt || res.statusText;
+      if (/access denied/i.test(msg)) throw new Error('The cloud refused this device (wrong or old link code). Ask the administrator for the current link code.');
+      if (/could not find the function|PGRST202/i.test(msg)) throw new Error('The cloud database is not set up yet – run supabase/setup.sql in the Supabase SQL editor.');
+      if (res.status === 401 || /api key/i.test(msg)) throw new Error('The Supabase key is not accepted – copy the "anon" / "publishable" key again.');
+      throw new Error('Cloud error: ' + msg);
+    }
+    return body;
+  }
+  async function cloudRefreshAuth() {
+    const r = await rpc('sgsmt_vault_get', { p_id: cloud.v, p_token: cloud.t, p_since: 0 }, 10000);
+    prefetched = r;
+    if (r.rev !== cloud.rev) { auth = Merge.mergeAuth(auth, r.auth); await put('auth', auth); }
+    cloudStatus('ok');
+  }
+  function scheduleSync(ms = 1500) { clearTimeout(cloudTimer); cloudTimer = setTimeout(() => { cloudSync({ background: true }).catch(e => cloudStatus('offline', e.message)); }, ms); }
+
+  function saveLocal() { // queued behind normal saves so the two never overlap
+    const snapshot = JSON.parse(JSON.stringify(state.db)), key = dataKey;
+    saving = saving.then(async () => {
+      const cur = await get('data');
+      if (cur && (cur.rev || 0) > rev) throw new Error('Data was changed in another browser tab. Please reload this page.');
+      const recd = await encryptData(snapshot, key); recd.rev = ++rev; recd.savedAt = Date.now();
+      await put('data', recd); chan && chan.postMessage({ rev });
+    });
+    return saving;
+  }
+  /**
+   * opts.force: apply remote changes even if the screen is busy (used before numbering a receipt)
+   * opts.canApply(): false while the user is in the middle of a form → remote changes wait
+   * returns { applied, pushed, renumbered, deferred }
+   */
+  function cloudSync(opts = {}) {
+    if (!cloud || !state.db || !dataKey) return Promise.resolve({});
+    const run = async () => {
+      const out = { applied: false, pushed: false, renumbered: [] };
+      cloudStatus('syncing');
+      for (let attempt = 0; attempt < 4; attempt++) {
+        let r = prefetched && prefetched.rev !== undefined && prefetched.data ? prefetched : null; prefetched = null;
+        const fresh = await rpc('sgsmt_vault_get', { p_id: cloud.v, p_token: cloud.t, p_since: r ? r.rev : cloud.rev }, opts.timeout || 20000);
+        if (!r || fresh.rev !== r.rev) r = fresh;
+        if (r.rev !== cloud.rev) {
+          if (!opts.force && opts.canApply && !opts.canApply()) { cloudStatus('ok'); return { ...out, deferred: true }; }
+          const remoteDB = await decryptData(r.data);
+          const baseRec = await get('cloud-base'); const base = baseRec ? await decryptData(baseRec) : null;
+          const dirty = (cloud.seq || 0) > (cloud.pushed || 0);
+          if (!dirty) state.db = remoteDB;
+          else { const m = Merge.mergeDB(base, state.db, remoteDB, nextNo); state.db = m.db; out.renumbered.push(...m.renumbered); }
+          migrate(state.db);
+          auth = Merge.mergeAuth(auth, r.auth); await put('auth', auth);
+          if (session) { const u = state.db.users.find(x => x.id === session.userId); if (u) { session.role = u.role; session.name = u.name; } }
+          await saveLocal();
+          cloud.rev = r.rev; await put('cloud-base', r.data); await put('cloud', cloud);
+          out.applied = true;
+        }
+        if ((cloud.seq || 0) <= (cloud.pushed || 0)) break;
+        const seqAt = cloud.seq, rec = await encryptData(state.db);
+        const res = await rpc('sgsmt_vault_put', { p_id: cloud.v, p_token: cloud.t, p_expected: cloud.rev, p_auth: auth, p_data: rec, p_by: session ? session.username : '' }, 60000);
+        if (res.conflict) continue; // someone else saved in between – pull, merge and try again
+        cloud.rev = res.rev; cloud.pushed = seqAt; await put('cloud-base', rec); await put('cloud', cloud);
+        out.pushed = true;
+        if ((cloud.seq || 0) <= (cloud.pushed || 0)) break;
+      }
+      if (out.renumbered.length) {
+        cloudState.renumbered.push(...out.renumbered);
+        state.db.audit.push({ ts: Date.now(), user: session ? session.username : '-', action: 'CLOUD_RENUMBER', details: out.renumbered.map(x => `${x.from} → ${x.to}`).join(', ') });
+        await saveLocal(); cloud.seq = (cloud.seq || 0) + 1; await put('cloud', cloud); scheduleSync(300);
+      }
+      cloudStatus('ok', '');
+      return out;
+    };
+    cloudBusy = (cloudBusy || Promise.resolve()).catch(() => {}).then(run);
+    return cloudBusy.catch(e => { cloudStatus('offline', e.message); throw e; });
+  }
+
+  const CODE = 'SGSMT1.';
+  const cloudApi = {
+    get enabled() { return !!cloud; },
+    get status() { return { ...cloudState, enabled: !!cloud, pending: cloud ? Math.max(0, (cloud.seq || 0) - (cloud.pushed || 0)) : 0, rev: cloud ? cloud.rev : 0, url: cloud ? cloud.u : '' }; },
+    onChange(f) { listeners.add(f); return () => listeners.delete(f); },
+    sync: cloudSync,
+    /** before issuing a receipt / booking number: get the latest numbers from the cloud */
+    async beforeNumber() {
+      if (!cloud) return;
+      try { await cloudSync({ force: true, timeout: 10000 }); }
+      catch (e) {
+        if (state.db.settings.cloudAllowOffline) return;
+        throw new Error('Cannot reach the cloud (' + e.message + ') Receipt and booking numbers are shared by all devices, so they cannot be issued offline. Check the internet and try again, or use the manual receipt book and enter it later.');
+      }
+    },
+    /** upload now (after saving a receipt) – returns the renumbered list */
+    async flush() { if (!cloud) return []; clearTimeout(cloudTimer); try { const r = await cloudSync({ force: true, timeout: 15000 }); return r.renumbered || []; } catch (e) { return []; } },
+    /** first device: create the cloud copy from this device's data */
+    async connect(u, k) {
+      if (!session || session.role !== 'admin') throw new Error('Only an administrator can connect the cloud.');
+      u = String(u || '').trim().replace(/\/+$/, ''); k = String(k || '').trim();
+      if (!/^https:\/\/[a-z0-9-]+\.supabase\.(co|in)$/i.test(u) && !/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(u)) throw new Error('The Project URL looks like https://abcdefgh.supabase.co');
+      if (k.length < 20) throw new Error('Paste the anon / publishable API key.');
+      const c = { u, k, v: 'v-' + b64u(rand(12)), t: b64u(rand(32)) };
+      const rec = await encryptData(state.db);
+      await rpc('sgsmt_vault_create', { p_id: c.v, p_token: c.t, p_auth: auth, p_data: rec, p_by: session.username }, 60000, c);
+      cloud = { ...c, rev: 1, seq: 0, pushed: 0, since: Date.now() };
+      await put('cloud', cloud); await put('cloud-base', rec);
+      await commit('CLOUD_CONNECT', u);
+      cloudStatus('ok', '');
+      return cloudApi.linkCode();
+    },
+    linkCode() { return cloud ? CODE + b64u(enc.encode(JSON.stringify({ u: cloud.u, k: cloud.k, v: cloud.v, t: cloud.t }))) : ''; },
+    parseCode(code) {
+      code = String(code || '').replace(/\s+/g, '');
+      if (!code.startsWith(CODE)) throw new Error('This is not a Mandir Trust link code (it starts with SGSMT1.).');
+      try { const s = code.slice(CODE.length).replace(/-/g, '+').replace(/_/g, '/'); const o = JSON.parse(dec.decode(unb64(s + '==='.slice((s.length + 3) % 4)))); if (o.u && o.k && o.v && o.t) return o; } catch (e) { /* fallthrough */ }
+      throw new Error('The link code is incomplete – copy the whole code again.');
+    },
+    /** new device (before sign-in): download the trust's data from the cloud. Replaces local data. */
+    async join(code) {
+      const c = cloudApi.parseCode(code);
+      const r = await rpc('sgsmt_vault_get', { p_id: c.v, p_token: c.t, p_since: 0 }, 60000, c);
+      const cur = await get('data'); if (cur) await put('data-before-restore', cur);
+      const curA = await get('auth'); if (curA) await put('auth-before-restore', curA);
+      const recd = { ...r.data, rev: Math.max((cur && cur.rev) || 0, 0) + 1, savedAt: Date.now() };
+      await put('auth', r.auth); await put('data', recd);
+      for (const kk of await keys()) if (String(kk).startsWith('pin:')) await del(kk);
+      cloud = { ...c, rev: r.rev, seq: 0, pushed: 0, since: Date.now() };
+      await put('cloud', cloud); await put('cloud-base', r.data);
+      auth = r.auth; rev = recd.rev; chan && chan.postMessage({ rev });
+      return { users: r.auth.users.length, updatedAt: r.updated_at, by: r.updated_by };
+    },
+    async disconnect() {
+      if (!cloud) return;
+      try { await cloudSync({ force: true, timeout: 10000 }); } catch (e) { /* keep local copy anyway */ }
+      cloud = null; await del('cloud'); await del('cloud-base'); cloudStatus('off', '');
+      if (session) await commit('CLOUD_DISCONNECT', 'this device');
+    },
+  };
 
   // ---------- backup ----------
   async function backupBlob() {
@@ -357,7 +519,7 @@ const Store = (() => {
 
   return {
     init, setup, login, logout, commit, addUser, resetPassword, changeOwnPassword, setUserActive, setUserRole,
-    nextNo, backupBlob, restoreBackup, checkPassword, officialResources, setPin, removePin, loginPin, hasPin, checkPin,
+    nextNo, backupBlob, restoreBackup, checkPassword, officialResources, setPin, removePin, loginPin, hasPin, checkPin, cloud: cloudApi,
     get db() { return state.db; }, get session() { return session; },
   };
 })();

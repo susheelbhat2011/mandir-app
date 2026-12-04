@@ -261,8 +261,9 @@ const V = (() => {
       if (x.amount >= 100000 && !(await ask('Confirm amount', `Please confirm the amount: <b>${inr(x.amount)}</b><br>(${esc(U.amountInWords(x.amount))})`, { okText: 'Amount is correct' }))) return;
       btn.disabled = true;
       try {
+        if (Store.cloud.enabled) await Store.cloud.beforeNumber();
         const { devotee, changes } = upsertDevotee(x);
-        const d = {
+        let d = {
           id: U.uid(), receiptNo: Store.nextNo('R', x.date), fy: fy(x.date), date: x.date, devoteeId: devotee.id,
           mobile: x.mobile, name: devotee.name, address: devotee.address, city: devotee.city, state: devotee.state, pin: devotee.pin, email: x.email || '', pan: x.pan || '', bankNote: x.bankNote || '', amount: x.amount, amountWords: U.amountInWords(x.amount),
           mode: x.mode, chequeNo: /cheque|draft/i.test(x.mode) ? x.chequeNo : '', chequeDate: /cheque|draft/i.test(x.mode) ? x.chequeDate : '',
@@ -273,6 +274,7 @@ const V = (() => {
         db().donations.push(d);
         if (stmtLink && typeof Recon !== 'undefined') Recon.linkRecord(stmtLink.stmt, stmtLink.line, 'donation', d.id);
         await Store.commit('RECEIPT_ISSUE', `${d.receiptNo} ${d.name} ${inr(d.amount)} ${d.mode}${changes.length && changes[0] !== 'new' ? ' · devotee updated: ' + changes.join(',') : changes[0] === 'new' ? ' · new devotee' : ''}`);
+        if (Store.cloud.enabled) { const ren = await Store.cloud.flush(); const cur = db().donations.find(z => z.id === d.id); if (cur) d = cur; if (ren.length) App.afterSync({ renumbered: ren }); }
         toast('Receipt ' + d.receiptNo + ' saved', 'ok');
         if (booking || stmtLink) { location.hash = booking ? '#/bookings' : '#/reconcile?open=' + stmtLink.stmt; setTimeout(() => showReceipt(d, { fresh: true }), 120); }
         else { donate(el); showReceipt(d, { fresh: true }); }

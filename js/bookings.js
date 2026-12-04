@@ -184,6 +184,7 @@ const Bookings = (() => {
     };
     f.onsubmit = async (e) => {
       e.preventDefault(); const x = formData(f);
+      if (!existing && Store.cloud.enabled) { try { await Store.cloud.beforeNumber(); } catch (er) { return toast(er.message, 'bad'); } }
       x.mobile = U.cleanMobile(existing ? b.mobile : x.mobile);
       if (!U.isMobile(x.mobile)) return toast('Enter a valid mobile number.', 'bad');
       if (!x.name) return toast('Name is required.', 'bad');
@@ -207,6 +208,7 @@ const Bookings = (() => {
         db().bookings.push(bk);
         await Store.commit('BOOKING_ADD', `${bk.bookingNo} ${res(bk.resourceId).name} ${bk.date} ${bk.slot} ${bk.name} total ${gross - discount}`);
       }
+      if (!existing && Store.cloud.enabled) { const ren = await Store.cloud.flush(); bk = db().bookings.find(z => z.id === bk.id) || bk; if (ren.length) App.afterSync({ renumbered: ren }); }
       U.closeModal(); toast('Booking saved: ' + bk.bookingNo, 'ok'); done();
       if (submitter === 'pay') location.hash = '#/donate?booking=' + bk.id;
     };
