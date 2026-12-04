@@ -118,7 +118,7 @@ const Store = (() => {
     const err = checkPassword(password); if (err) throw new Error(err);
     username = username.toLowerCase();
     await setKey(rand(32));
-    const db = freshDB();
+    const db = freshDB(); migrate(db);
     const id = U.uid();
     db.users.push({ id, username, name, role: 'admin', active: true, createdAt: Date.now() });
     auth = { v: 1, users: [{ id, username, wrap: await wrapFor(password), failed: 0, lockedUntil: 0 }] };
@@ -182,6 +182,16 @@ const Store = (() => {
     if (!s.donationPurposes.includes('Kriya / Venue Booking')) s.donationPurposes.push('Kriya / Venue Booking');
     if (!s.pan) s.pan = 'ABDTS6017P';
     if (!s.payeeRules) s.payeeRules = {};
+    // known regular payees (bank narration name → category); a rule changed by the user is never overwritten
+    const KNOWN = { 'SANTOSH POKHREL': ['expense:Pujari Dakshina / Salary', 'Pandit – salary'], 'GAUTAMBARM': ['expense:Staff Salary', 'Gardener – salary'] };
+    for (const [payee, [rule]] of Object.entries(KNOWN)) if (!s.payeeRules['expense|' + payee] || s.payeeRules['expense|' + payee] === 'expense:Other Expense') s.payeeRules['expense|' + payee] = rule;
+    // re-categorise entries already posted from statements under the default "Other Expense"
+    const np = (x) => String(x || '').toUpperCase().replace(/[^A-Z0-9@.]+/g, ' ').trim();
+    for (const t of db.transactions) {
+      if (t.source !== 'statement' || t.type !== 'expense' || t.category !== 'Other Expense' || t.status === 'void') continue;
+      const r = s.payeeRules['expense|' + np(t.party)]; if (!r || !r.startsWith('expense:')) continue;
+      t.category = r.slice(8); const k = KNOWN[np(t.party)]; if (k && !t.notes) t.notes = k[1];
+    }
     // replace the untouched sample venues with the trust's official rate list
     if (db.resources.length && db.resources.every(r => /^Sample/.test(r.notes || '')) && !db.bookings.length) db.resources = officialResources();
   }

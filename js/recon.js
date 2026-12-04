@@ -362,7 +362,7 @@ const Recon = (() => {
     for (const c of ['Paytm / UPI Donations', 'Donation – Bank Transfer', 'Donation – Cheque', 'Bank Interest', 'Other Income']) if (!s.incomeCategories.includes(c)) s.incomeCategories.push(c);
     if (!s.expenseCategories.includes('Bank Charges')) s.expenseCategories.push('Bank Charges');
     const lines = st.lines.filter(l => l.status === 'unmatched').sort((a, b) => a.date.localeCompare(b.date));
-    const choice = {}; lines.forEach(l => { choice[l.id] = suggestPost(st, l); });
+    const choice = {}, touched = new Set(); lines.forEach(l => { choice[l.id] = suggestPost(st, l); });
     const optsFor = (l) => {
       const list = l.credit ? [...s.incomeCategories.map(c => ['income:' + c, 'Income – ' + c]), ...(st.source === 'bank' ? [['contra:c2b', 'Cash deposited (contra)']] : [])]
         : [...s.expenseCategories.map(c => ['expense:' + c, 'Expense – ' + c]), ...(st.source === 'bank' ? [['contra:b2c', 'Cash withdrawn (contra)']] : [])];
@@ -387,7 +387,7 @@ const Recon = (() => {
     m.root.addEventListener('change', (e) => {
       const t = e.target;
       if (t.dataset.sel) {
-        const l = lines.find(x => x.id === t.dataset.sel); choice[l.id] = t.value; const p = normPayee(payeeOf(l.desc));
+        const l = lines.find(x => x.id === t.dataset.sel); choice[l.id] = t.value; touched.add(l.id); const p = normPayee(payeeOf(l.desc));
         if (p) for (const o of lines) if (o !== l && !!o.credit === !!l.credit && normPayee(payeeOf(o.desc)) === p) { choice[o.id] = t.value; const sel = m.root.querySelector(`[data-sel="${o.id}"]`); if (sel) sel.value = t.value; }
       }
       if (t.id === 'pw-all') m.root.querySelectorAll('[data-chk]').forEach(c => { if (c.closest('tr').style.display !== 'none') c.checked = t.checked; });
@@ -401,7 +401,7 @@ const Recon = (() => {
       let created = 0, linked = 0; const rules = s.payeeRules || (s.payeeRules = {}); const who = Store.session.username, now = Date.now();
       for (const l of sel) {
         const [type, rest] = choice[l.id].split(/:(.*)/s); const amt = l.credit || l.debit; const ref = l.ref2 || l.ref || ''; const payee = payeeOf(l.desc);
-        const p = normPayee(payee); if (p) rules[(l.credit ? 'income' : 'expense') + '|' + p] = choice[l.id];
+        const p = normPayee(payee); if (p && touched.has(l.id)) rules[(l.credit ? 'income' : 'expense') + '|' + p] = choice[l.id];
         const existing = db().transactions.find(t => t.status !== 'void' && !t.recon && t.date === l.date && Math.abs(t.amount - amt) < 0.5 && t.type === type && ((ref && (t.reference === ref || t.bankRef === ref)) || t.description === l.desc));
         if (existing) { link(l, { kind: 'txn', id: existing.id }, st, false); linked++; continue; }
         const t = type === 'contra'
