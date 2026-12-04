@@ -23,6 +23,10 @@ A web app that runs from **GitHub Pages**: no server and no monthly cost. Open i
 | **Bank / Paytm Tally** | Upload the **PNB statement PDF** straight from net-banking (Excel/CSV also work), or the **Paytm for Business CSV**. For a PDF, every line is checked against the bank's running balance, so nothing is misread. **Duplicates are skipped automatically**, so you can upload overlapping periods safely. Lines are matched with receipts and account entries: automatically by UTR, UPI or cheque reference, or suggested by amount and date for you to confirm. Paytm settlements in the bank statement are matched to the Paytm report through the payout UTR, so the same money is never counted twice. **"Post unmatched lines to accounts"** turns the remaining lines into income, expense or cash↔bank entries in one go. Categories are suggested from the narration (Paytm, interest, cheque, cash withdrawal, SMS charges and so on). When you change the category of one payee, all of that payee's lines change and the app remembers your choice. The statement's closing balance is compared with the bank balance in the books, and the opening balance can be set from the statement. |
 | **Reports** | Income & Expenditure, Day Book, donations by purpose, donations by mode, daily collection, donor-wise summary (80G), booking dues, pending cheques. Each can be exported to CSV or printed. |
 | **Audit log** | Every action records who did it and when. |
+| **Approvals** | Cancelling a receipt, marking a cheque bounced, editing or voiding an accounts entry, changing or cancelling a booking, editing or deleting a devotee, and undoing an upload are **sent for approval** instead of being made at once. An administrator other than the person who asked approves or rejects it under *✅ Approvals* (with a count in the menu); the record shows *⏳ approval pending* meanwhile. The change is made only on approval, and only if the record has not changed since. With only one administrator, that administrator's own changes go through directly (logged); Settings can also let administrators' own changes through. |
+| **Unsaved forms** | Leaving a half-filled form (Back, Home, the menu, the phone's back button, closing a window or the browser) asks first. |
+| **Receipt numbering** | Settings → *Receipt & booking numbering*: prefix, number of digits, and the next number for the current or next financial year (e.g. to continue from the printed book). A number already used can never be given again. |
+| **Going live** | Settings → *Going live – remove test entries*: removes the receipts, bookings, accounts entries and statements made while testing (devotees and the audit log optional), after downloading a backup; receipts then start again from the number you choose. |
 | **Backup** | An encrypted backup file (`.sgsmt`). Restoring it moves all data and users to another computer. |
 
 ## Put it on GitHub (one time, about 10 minutes)
@@ -98,6 +102,7 @@ js/mis.js           donor MIS, donor statements, expense comparison
 js/recon.js         bank statement & Paytm report reconciliation, posting to accounts
 js/pdfstmt.js       reads bank statement PDFs (with running-balance check)
 js/merge.js         three-way merge used by cloud sync
+js/approvals.js     approval of changes (maker–checker)
 js/cloudview.js     Cloud Sync screen, device link code, joining a device
 supabase/setup.sql  database script for the trust's Supabase project
 js/categorise.js    payee-wise categorisation queue, entry editing

@@ -92,13 +92,15 @@ const Categorise = (() => {
   /** Edit one account entry (category / description / payee), optionally for all entries of the payee. */
   function editEntry(t, done) {
     const s = S(), key = payeeKey(t);
+    const gated = !t.review && Approvals.needed();
     const same = live().filter(x => x.id !== t.id && x.type === t.type && key && payeeKey(x) === key);
     const m = U.modal(`<h3>Edit ${esc(t.type)} entry</h3><p class="small">${esc(fmtDate(t.date))} · <b>${inr(t.amount, 2)}</b> · ${esc(t.mode || '')} ${t.reference ? '· Ref ' + esc(t.reference) : ''}</p>
       <form id="ed-form"><label>Category<select name="category">${catOpts(t.type, t.category)}</select></label>
       <label id="ed-newl" style="display:none">New category name<input name="newcat" maxlength="60"></label>
       <label>Description<input name="description" value="${esc(t.description)}" maxlength="200"></label>
       <label>Paid to / received from<input name="party" value="${esc(t.party || '')}" maxlength="80"></label>
-      ${same.length ? `<label style="font-weight:400"><input type="checkbox" name="all" checked style="width:auto"> Apply this category to all <b>${same.length + 1}</b> entries of <b>${esc(t.party || key)}</b> and remember it for future statements</label>` : ''}
+      ${gated ? '<p class="warnbox small">This entry is already confirmed, so the change is <b>sent for approval</b> and made once an administrator approves it.</p>' : ''}
+      ${same.length && !gated ? `<label style="font-weight:400"><input type="checkbox" name="all" checked style="width:auto"> Apply this category to all <b>${same.length + 1}</b> entries of <b>${esc(t.party || key)}</b> and remember it for future statements</label>` : ''}
       <p class="small muted">Amount, date and mode cannot be edited (void the entry and enter it again instead) – this keeps the bank tally intact.</p>
       <div class="row" style="justify-content:flex-end"><button class="btn primary">Save</button></div></form>`);
     const f = $('#ed-form');
@@ -110,6 +112,16 @@ const Categorise = (() => {
         const cats = t.type === 'income' ? s.incomeCategories : s.expenseCategories; if (!cats.includes(cat)) cats.push(cat);
       }
       const before = `${t.category} | ${t.description} | ${t.party || ''}`;
+      if (gated) {
+        const p = {}; const nv = { category: cat, description: f.description.value.trim() || t.description, party: f.party.value.trim() };
+        for (const k of Object.keys(nv)) if (String(t[k] ?? '') !== String(nv[k])) p[k] = nv[k];
+        if (!Object.keys(p).length) { U.closeModal(); return toast('Nothing was changed', 'ok'); }
+        Object.assign(p, { editedBy: Store.session.username, editedAt: Date.now() });
+        const r = await Approvals.request({ kind: 'txn-edit', title: `Change ${t.type} entry ${inr(t.amount, 2)} of ${fmtDate(t.date)}`, action: 'TXN_EDIT', details: `${t.type} ${t.amount} ${t.date}: ${before} → ${nv.category} | ${nv.description} | ${nv.party}`,
+          changes: [{ list: 'transactions', id: t.id, label: `${t.type} ${inr(t.amount, 2)} on ${fmtDate(t.date)} (${t.description})`, patch: p }] });
+        if (r) { U.closeModal(); if (r === 'applied') toast('Entry updated', 'ok'); App.navBadges(); done(); }
+        return;
+      }
       t.description = f.description.value.trim() || t.description; t.party = f.party.value.trim();
       let n = 1;
       if (f.all && f.all.checked) n = applyToPayee(t.type, key, cat);

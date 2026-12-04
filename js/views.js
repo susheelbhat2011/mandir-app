@@ -5,7 +5,7 @@ const V = (() => {
   const db = () => Store.db;
   const S = () => Store.db.settings;
   const can = (p) => App.can(p);
-  const popts = (pairs, sel) => pairs.map(([v, t]) => `<option value="${esc(v)}" ${v === sel ? 'selected' : ''}>${esc(t)}</option>`).join('');
+  const popts = (pairs, sel) => pairs.map(([v, t]) => `<option value="${esc(v)}" ${String(v) === String(sel) ? 'selected' : ''}>${esc(t)}</option>`).join('');
   const opts = (arr, sel) => arr.map(x => `<option ${x === sel ? 'selected' : ''}>${esc(x)}</option>`).join('');
   const userName = (username) => (db().users.find(u => u.username === username) || {}).name || username;
 
@@ -395,7 +395,7 @@ const V = (() => {
         <td class="nowrap"><a href="#" data-view="${d.id}">${esc(d.receiptNo)}</a></td><td class="nowrap">${esc(fmtDate(d.date))}</td>
         <td>${esc(d.name)}<br><span class="small muted">${esc(d.mobile)}</span></td><td>${esc(d.purpose)}</td>
         <td>${esc(d.mode)}${d.chequeNo ? '<br><span class="small muted">#' + esc(d.chequeNo) + '</span>' : ''}</td><td class="num">${inr(d.amount, 2)}</td>
-        <td>${d.status === 'void' ? `<span class="badge bad" title="${esc(d.voidReason)}">Cancelled</span>` : d.chequeStatus === 'pending' ? '<span class="badge warn">Cheque pending</span>' : d.chequeStatus === 'bounced' ? '<span class="badge bad">Bounced</span>' : d.chequeStatus === 'realized' ? '<span class="badge ok">Realised</span>' : '<span class="badge ok">Valid</span>'}</td>
+        <td>${d.status === 'void' ? `<span class="badge bad" title="${esc(d.voidReason)}">Cancelled</span>` : d.chequeStatus === 'pending' ? '<span class="badge warn">Cheque pending</span>' : d.chequeStatus === 'bounced' ? '<span class="badge bad">Bounced</span>' : d.chequeStatus === 'realized' ? '<span class="badge ok">Realised</span>' : '<span class="badge ok">Valid</span>'}${Approvals.badge('donations', d.id)}</td>
         <td class="nowrap">${d.status !== 'void' && d.chequeStatus === 'pending' && can('void') ? `<button class="btn sm" data-clear="${d.id}">Cleared</button> <button class="btn sm danger" data-bounce="${d.id}">Bounced</button> ` : ''}
           ${d.status !== 'void' && can('void') ? `<button class="btn sm danger" data-void="${d.id}">Cancel</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="8" class="muted">No receipts match.</td></tr>';
     };
@@ -408,14 +408,18 @@ const V = (() => {
         const d = get(t.dataset.void);
         const reason = await ask('Cancel receipt ' + d.receiptNo, `This will mark the receipt as <b>CANCELLED</b> (it is never deleted – the number stays in the book for audit). Amount ${inr(d.amount)} from ${esc(d.name)}.`, { input: 'Reason for cancellation', okText: 'Cancel receipt', danger: true });
         if (!reason) return;
-        d.status = 'void'; d.voidReason = reason; d.voidBy = Store.session.username; d.voidAt = Date.now();
-        await Store.commit('RECEIPT_CANCEL', `${d.receiptNo} – ${reason}`); toast('Receipt cancelled'); render();
+        const r = await Approvals.request({ kind: 'receipt-cancel', title: `Cancel receipt ${d.receiptNo} – ${inr(d.amount)} from ${d.name}`, reason, action: 'RECEIPT_CANCEL', details: `${d.receiptNo} – ${reason}`,
+          changes: [{ list: 'donations', id: d.id, label: 'Receipt ' + d.receiptNo, patch: { status: 'void', voidReason: reason, voidBy: Store.session.username, voidAt: Date.now() } }] });
+        if (r === 'applied') toast('Receipt cancelled'); render();
       }
       if (t.dataset.clear) { const d = get(t.dataset.clear); const dt = prompt('Date the cheque was credited in bank (DD-MM-YYYY):', fmtDate(today())); if (dt === null) return; const iso = U.parseAnyDate(dt); if (!iso) return toast('Invalid date', 'bad'); d.chequeStatus = 'realized'; d.realizedOn = iso; await Store.commit('CHEQUE_REALIZED', `${d.receiptNo} on ${iso}`); render(); }
       if (t.dataset.bounce) {
         const d = get(t.dataset.bounce);
         const reason = await ask('Cheque dishonoured', `Mark cheque ${esc(d.chequeNo)} on receipt ${esc(d.receiptNo)} as bounced? The receipt becomes invalid and is removed from income.`, { input: 'Bank remark / reason', okText: 'Mark bounced', danger: true });
-        if (!reason) return; d.chequeStatus = 'bounced'; d.bounceReason = reason; await Store.commit('CHEQUE_BOUNCED', `${d.receiptNo} – ${reason}`); render();
+        if (!reason) return;
+        await Approvals.request({ kind: 'cheque-bounce', title: `Cheque ${d.chequeNo} bounced – receipt ${d.receiptNo} (${inr(d.amount)}, ${d.name})`, reason, action: 'CHEQUE_BOUNCED', details: `${d.receiptNo} – ${reason}`,
+          changes: [{ list: 'donations', id: d.id, label: 'Receipt ' + d.receiptNo, patch: { chequeStatus: 'bounced', bounceReason: reason } }] });
+        render();
       }
     };
     $('#rc-sent').onclick = () => Receipt.sentLog();
@@ -444,7 +448,7 @@ const V = (() => {
       $('#dv-sum').textContent = `${rows.length} of ${db().devotees.length}`;
       $('#dv-body').innerHTML = rows.slice(0, 1000).map(d => { const st = stats[d.mobile] || { n: 0, t: 0, last: '' }; return `<tr>
         <td><a href="#" data-hist="${d.id}" title="Donation history">${esc(d.name)}</a> <a href="#/mis?donor=${d.mobile}" class="small" title="Donor MIS statement">📈</a>${d.memberNo ? '<br><span class="small muted">No. ' + esc(d.memberNo) + '</span>' : ''}</td><td>${esc(d.mobile)}</td><td>${esc(d.city || '')}${d.state ? '<br><span class="small muted">' + esc(d.state) + (d.pin ? ' ' + esc(d.pin) : '') + '</span>' : ''}</td><td>${esc(d.email)}</td><td class="small">${esc(d.pan || '')}</td>
-        <td><span class="badge ${d.type === 'Devotee' ? '' : 'info'}">${esc(d.type || 'Devotee')}</span></td><td class="num">${inr(st.t)}<br><span class="small muted">${st.n} receipt(s)</span></td><td class="nowrap">${esc(fmtDate(st.last))}</td>
+        <td><span class="badge ${d.type === 'Devotee' ? '' : 'info'}">${esc(d.type || 'Devotee')}</span>${Approvals.badge('devotees', d.id)}</td><td class="num">${inr(st.t)}<br><span class="small muted">${st.n} receipt(s)</span></td><td class="nowrap">${esc(fmtDate(st.last))}</td>
         <td class="nowrap">${can('devotees') ? `<button class="btn sm" data-edit="${d.id}">Edit</button>` : ''} ${can('donate') ? `<a class="btn sm" href="#/donate?mobile=${d.mobile}">Donate</a>` : ''}</td></tr>`; }).join('') || '<tr><td colspan="9" class="muted">No records.</td></tr>';
     };
     $('#dv-q').oninput = U.debounce(render, 150); $('#dv-type').onchange = $('#dv-city').onchange = render; render();
@@ -476,14 +480,22 @@ const V = (() => {
       if (x.pan && !U.isPAN(x.pan)) return toast('Invalid PAN.', 'bad');
       if (x.waMobile && !U.isMobile(x.waMobile)) return toast('WhatsApp number must be a valid 10-digit mobile (or empty).', 'bad');
       if (isNew && findDevotee(x.mobile)) return toast('A devotee with this mobile already exists.', 'bad');
-      if (isNew) upsertDevotee(x);
-      else { const n = normPerson(x); for (const k of PERSON_KEYS) d[k] = n[k] !== undefined ? n[k] : ''; d.name = composeName(d); d.address = composeAddress(d); d.updatedAt = Date.now(); }
-      await Store.commit(isNew ? 'DEVOTEE_ADD' : 'DEVOTEE_EDIT', `${composeName(normPerson(x))} ${x.mobile}`); m.close(); toast('Saved', 'ok'); done();
+      if (isNew) { upsertDevotee(x); await Store.commit('DEVOTEE_ADD', `${composeName(normPerson(x))} ${x.mobile}`); m.close(); toast('Saved', 'ok'); return done(); }
+      const n = normPerson(x), nx = {}; for (const k of PERSON_KEYS) nx[k] = n[k] !== undefined ? n[k] : '';
+      const after = { ...d, ...nx }; nx.name = composeName(after); nx.address = composeAddress(after);
+      const p = {}; for (const k of Object.keys(nx)) if (String(d[k] ?? '') !== String(nx[k] ?? '')) p[k] = nx[k];
+      if (!Object.keys(p).length) { m.close(); return toast('Nothing was changed', 'ok'); }
+      p.updatedAt = Date.now();
+      const r = await Approvals.request({ kind: 'devotee-edit', title: `Edit devotee ${d.name} (${d.mobile})`, action: 'DEVOTEE_EDIT', details: `${nx.name} ${d.mobile}: ${Object.keys(p).filter(k => k !== 'updatedAt').join(', ')}`,
+        changes: [{ list: 'devotees', id: d.id, label: `Devotee ${d.name} (${d.mobile})`, patch: p }] });
+      if (r) { m.close(); if (r === 'applied') toast('Saved', 'ok'); done(); }
     };
     $('#dv-del') && ($('#dv-del').onclick = async () => {
       if (db().donations.some(x => x.mobile === d.mobile) || db().bookings.some(x => x.mobile === d.mobile)) return toast('Cannot delete – this person has receipts/bookings. Edit instead.', 'bad');
       if (!(await ask('Delete devotee', `Delete ${esc(d.name)} (${esc(d.mobile)})?`, { danger: true, okText: 'Delete' }))) return;
-      db().devotees.splice(db().devotees.indexOf(d), 1); await Store.commit('DEVOTEE_DELETE', `${d.name} ${d.mobile}`); done();
+      const r = await Approvals.request({ kind: 'devotee-delete', title: `Delete devotee ${d.name} (${d.mobile})`, action: 'DEVOTEE_DELETE', details: `${d.name} ${d.mobile}`,
+        changes: [{ list: 'devotees', id: d.id, label: `Devotee ${d.name} (${d.mobile})`, op: 'delete' }] });
+      if (r) { U.closeModal(); done(); }
     });
   }
   function history(d) {
@@ -520,7 +532,7 @@ const V = (() => {
         <div class="kpi"><div class="label">Surplus / (Deficit)</div><div class="value">${inr(inc - exp)}</div></div>
         <div class="kpi"><div class="label">Cash in hand on ${fmtDate(balOn)}</div><div class="value">${inr(bal.cash)}</div></div>
         <div class="kpi"><div class="label">Bank balance on ${fmtDate(balOn)}</div><div class="value">${inr(bal.bank)}</div></div>`;
-      $('#ac-body').innerHTML = rows.slice().reverse().slice(0, 2000).map(e => `<tr><td class="nowrap">${esc(fmtDate(e.date))}</td><td>${esc(e.category)}${(db().transactions.find(t => t.id === e.id) || {}).review ? ' <a class="badge warn" href="#/categorise" title="Guessed category – please confirm">?</a>' : ''}</td><td>${e.type === 'contra' ? `<b>⇄ ${inr(e.amount, 2)}</b> ` : ''}${esc(e.description)}${e.src === 'import' ? ' <span class="badge">imported</span>' : ''}${(db().transactions.find(t => t.id === e.id) || db().donations.find(d => d.id === e.id) || {}).recon ? ' <span class="badge ok" title="Tallied with bank / Paytm statement">✔ tallied</span>' : ''}</td><td>${esc(e.account)}</td><td class="small">${esc(e.ref)}</td>
+      $('#ac-body').innerHTML = rows.slice().reverse().slice(0, 2000).map(e => `<tr><td class="nowrap">${esc(fmtDate(e.date))}</td><td>${esc(e.category)}${(db().transactions.find(t => t.id === e.id) || {}).review ? ' <a class="badge warn" href="#/categorise" title="Guessed category – please confirm">?</a>' : ''}</td><td>${e.type === 'contra' ? `<b>⇄ ${inr(e.amount, 2)}</b> ` : ''}${esc(e.description)}${e.src === 'import' ? ' <span class="badge">imported</span>' : ''}${(db().transactions.find(t => t.id === e.id) || db().donations.find(d => d.id === e.id) || {}).recon ? ' <span class="badge ok" title="Tallied with bank / Paytm statement">✔ tallied</span>' : ''}${Approvals.badge(e.src === 'receipt' ? 'donations' : 'transactions', e.id)}</td><td>${esc(e.account)}</td><td class="small">${esc(e.ref)}</td>
         <td class="num">${e.type === 'income' ? inr(e.amount, 2) : ''}</td><td class="num">${e.type === 'expense' ? inr(e.amount, 2) : ''}</td>
         <td class="nowrap">${e.src !== 'receipt' && e.type !== 'contra' && can('accounts') ? `<button class="btn sm" data-edit="${e.id}">Edit</button> ` : ''}${e.src !== 'receipt' && can('void') ? `<button class="btn sm danger" data-void="${e.id}">Void</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="8" class="muted">No entries.</td></tr>';
     };
@@ -531,8 +543,10 @@ const V = (() => {
       if (e.target.dataset.edit) return Categorise.editEntry(db().transactions.find(x => x.id === e.target.dataset.edit), render);
       const id = e.target.dataset.void; if (!id) return; const t = db().transactions.find(x => x.id === id);
       const reason = await ask('Void entry', `${esc(t.type)} ${inr(t.amount)} – ${esc(t.description)}. Entries are never deleted; a voided entry is excluded from accounts.`, { input: 'Reason', danger: true, okText: 'Void' });
-      if (!reason) return; t.status = 'void'; t.voidReason = reason; t.voidBy = Store.session.username;
-      await Store.commit('TXN_VOID', `${t.type} ${t.amount} ${t.description} – ${reason}`); render();
+      if (!reason) return;
+      await Approvals.request({ kind: 'txn-void', title: `Void ${t.type} entry ${inr(t.amount)} – ${t.description} (${fmtDate(t.date)})`, reason, action: 'TXN_VOID', details: `${t.type} ${t.amount} ${t.description} – ${reason}`,
+        changes: [{ list: 'transactions', id: t.id, label: `${t.type} ${inr(t.amount)} on ${fmtDate(t.date)}`, patch: { status: 'void', voidReason: reason, voidBy: Store.session.username } }] });
+      render();
     };
     $('#ac-export').onclick = () => U.download(`ledger_${today()}.csv`, U.toCSV([['Date', 'Type', 'Category', 'Description', 'Account', 'Mode', 'Reference', 'Income', 'Expense', 'Transfer'], ...rows.map(e => [fmtDate(e.date), e.type, e.category, e.description, e.account, e.mode, e.ref, e.type === 'income' ? e.amount : '', e.type === 'expense' ? e.amount : '', e.type === 'contra' ? e.amount : ''])]));
   }
@@ -601,9 +615,12 @@ const V = (() => {
     };
     el.querySelectorAll('[data-undo]').forEach(b => b.onclick = async () => {
       if (!(await ask('Undo upload', 'All rows from this upload will be voided (kept for audit, excluded from accounts).', { danger: true, okText: 'Undo upload' }))) return;
-      const list = b.dataset.kind === 'transactions' ? db().transactions : db().donations;
-      let n = 0; list.forEach(x => { if (x.importBatch === b.dataset.undo && x.status !== 'void') { x.status = 'void'; x.voidReason = 'Upload undone'; n++; } });
-      await Store.commit('IMPORT_UNDO', `${b.dataset.kind} batch ${b.dataset.undo} (${n} rows)`); toast(n + ' rows voided'); importView(el);
+      const lst = b.dataset.kind === 'transactions' ? 'transactions' : 'donations';
+      const rows = db()[lst].filter(x => x.importBatch === b.dataset.undo && x.status !== 'void');
+      if (!rows.length) return toast('Nothing left to undo', 'ok');
+      const r = await Approvals.request({ kind: 'import-undo', title: `Undo upload: void ${rows.length} ${lst === 'transactions' ? 'accounts entries' : 'old receipts'}`, action: 'IMPORT_UNDO', details: `${b.dataset.kind} batch ${b.dataset.undo} (${rows.length} rows)`,
+        changes: rows.map(x => ({ list: lst, id: x.id, label: `${x.receiptNo || x.description || ''} ${inr(x.amount)} ${fmtDate(x.date)}`.trim(), patch: { status: 'void', voidReason: 'Upload undone' } })) });
+      if (r === 'applied') toast(rows.length + ' rows voided'); importView(el);
     });
   }
   async function readTable(file) {
@@ -747,7 +764,6 @@ const V = (() => {
       <div class="card"><h3>Trust details (printed on receipts)</h3><div class="grid g2">
         ${f('trustName', 'Trust name')}${f('regdSuffix', 'Suffix (e.g. (Regd.))')}${f('regdNo', 'Registration No.')}${f('contact', 'Contact line')}</div>
         ${f('address', 'Address')}
-        <div class="grid g3">${f('receiptPrefix', 'Receipt number prefix', 'maxlength="10"')}</div>
         <div class="grid g2">${f('bankAc', 'Bank A/C No.')}${f('ifsc', 'IFSC')}${f('bankName', 'A/C Name')}${f('bankBranch', 'Bank & Branch')}</div>
         ${f('note1', 'Footer note (red)')}${f('note2', 'Footer note 2')}
         <div class="row" style="align-items:flex-start">${img('logo', 'Logo', 'assets/logo.png')}${img('qrPay', 'Payment QR', 'assets/qr-payment.png')}${img('qrVisit', 'Visit QR', 'assets/qr-visit.png')}</div></div>
@@ -757,7 +773,7 @@ const V = (() => {
         <label>Opening balance as on<input type="date" name="openingDate" value="${esc(s.openingDate)}"></label>
         <label>Auto sign-out after inactivity (minutes)<input type="number" min="2" max="120" name="sessionMinutes" value="${esc(s.sessionMinutes)}"></label>
         <label>Cashiers may back-date receipts by (days)<input type="number" min="0" max="60" name="backdateDays" value="${esc(s.backdateDays)}"></label>
-        ${f('bookingPrefix', 'Booking number prefix', 'maxlength="10"')}</div></div>
+        <label>Changes to saved records (cancel, edit, void)<select name="approvalMode">${popts([['all', 'Need approval by another administrator (everyone)'], ['others', 'Need administrator approval (administrators’ own changes go through)']], s.approvalMode || 'all')}</select></label></div></div>
       <div class="card" id="st-tax"><h3>Tax registrations – PAN &amp; 80G</h3>
         <p class="small muted">Receipts show the PAN only once it is allotted, and the 80G line only for donations dated within the approval's validity. When the approval comes, enter it here: every receipt in the validity period (old ones too) then prints and shares with the 80G details.</p>
         <div class="grid g4"><label>PAN status<select name="panStatus">${popts([['pending', 'Applied – under process'], ['allotted', 'Allotted']], s.panStatus)}</select></label>
@@ -768,6 +784,8 @@ const V = (() => {
         <div id="st-tax-info" class="small"></div></div>
       <div class="card"><h3>Lists</h3><div class="grid g4">${ta('donationPurposes', 'Donation purposes')}${ta('modes', 'Payment modes')}${ta('incomeCategories', 'Income categories')}${ta('expenseCategories', 'Expense categories')}</div></div>
       <div class="row" style="justify-content:flex-end"><button class="btn primary">Save settings</button></div></form>
+      <div class="card" style="margin-top:16px" id="st-num"></div>
+      <div class="card" style="margin-top:16px" id="st-live"></div>
       <div class="card" style="margin-top:16px"><div class="card-head"><h3>Venues &amp; Pujas (for the booking calendar)</h3><div class="spacer"></div>${db().bookings.length ? '' : '<button class="btn" id="rs-official">Load official rate list</button>'}<button class="btn primary" id="rs-add">+ Add venue / puja</button></div><div id="rs-list"></div></div>`;
     const taxInfo = () => {
       const el80 = activeDonations().filter(d => Receipt.tax(d).eligible);
@@ -776,6 +794,7 @@ const V = (() => {
       $('#st-80g-list') && ($('#st-80g-list').onclick = eligibleReceipts);
     };
     taxInfo();
+    numbering($('#st-num'), () => settings(el)); goLive($('#st-live'), () => settings(el));
     Bookings.resourceList($('#rs-list'));
     $('#rs-add').onclick = () => Bookings.editResource(null, () => settings(el));
     $('#rs-official') && ($('#rs-official').onclick = async () => {
@@ -793,7 +812,7 @@ const V = (() => {
       if (!x.modes.some(m => /^cash$/i.test(m))) return toast('Payment modes must include “Cash”.', 'bad');
       for (const k of ['openingCash', 'openingBank']) x[k] = round2(x[k]);
       x.sessionMinutes = Math.min(120, Math.max(2, Number(x.sessionMinutes) || 15)); x.backdateDays = Math.max(0, Number(x.backdateDays) || 0);
-      if (!x.trustName || !x.receiptPrefix) return toast('Trust name and receipt prefix are required.', 'bad');
+      if (!x.trustName) return toast('Trust name is required.', 'bad');
       x.pan = String(x.pan || '').toUpperCase().trim(); x.g80Urn = String(x.g80Urn || '').toUpperCase().trim();
       if (x.pan && !/^[A-Z]{5}\d{4}[A-Z]$/.test(x.pan)) return toast('Trust PAN must look like ABCDE1234F.', 'bad');
       if (x.panStatus === 'allotted' && !x.pan) return toast('Enter the PAN that was allotted.', 'bad');
@@ -803,6 +822,82 @@ const V = (() => {
       const taxChanged = ['pan', 'panStatus', 'g80Status', 'g80Urn', 'g80From', 'g80To'].some(k => String(s[k] || '') !== String(x[k] || ''));
       Object.assign(s, x); await Store.commit('SETTINGS_SAVE', 'Settings updated' + (taxChanged ? ` · PAN ${s.panStatus} ${s.pan} · 80G ${s.g80Status} ${s.g80Urn} ${s.g80From}..${s.g80To}` : '')); App.brand(); toast('Settings saved', 'ok');
       taxInfo(); if (taxChanged && s.g80Status === 'approved') eligibleReceipts();
+    };
+  }
+
+  /** Settings › Receipt numbering: prefix, digits and the next number (never one already used) */
+  function numbering(box, done) {
+    const s = S(), cur = fy(today()), nxt = U.fy(U.addDays(today(), 365)), fys = [cur, nxt];
+    box.innerHTML = `<h3>Receipt &amp; booking numbering</h3>
+      <p class="small muted">Numbers run on their own within each financial year (April–March) and are never reused – cancelled receipts keep their number. You can change the prefix, the number of digits, and the number to continue from (for example to follow on from the printed receipt book). The next number cannot be one that is already used.</p>
+      <form id="nb-form" autocomplete="off">
+        <div class="grid g4"><label>Receipt prefix<input name="receiptPrefix" maxlength="12" value="${esc(s.receiptPrefix)}" required></label>
+          <label>Receipt digits<select name="receiptDigits">${popts([[4, '4 (0001)'], [5, '5 (00001)'], [6, '6 (000001)']], String(s.receiptDigits || 5))}</select></label>
+          <label>Booking prefix<input name="bookingPrefix" maxlength="12" value="${esc(s.bookingPrefix)}" required></label>
+          <label>Booking digits<select name="bookingDigits">${popts([[3, '3 (001)'], [4, '4 (0001)'], [5, '5 (00001)']], String(s.bookingDigits || 4))}</select></label></div>
+        <div class="grid g4"><label>Financial year<select name="fy">${fys.map(f => `<option value="${f}">${f}${f === cur ? ' (current)' : ''}</option>`).join('')}</select></label>
+          <label>Next receipt number<input name="nextR" type="number" min="1" step="1"></label>
+          <label>Next booking number<input name="nextB" type="number" min="1" step="1"></label><div></div></div>
+        <div id="nb-info" class="small"></div>
+        <div class="row" style="justify-content:flex-end"><button class="btn primary">Save numbering</button></div></form>`;
+    const f = $('#nb-form');
+    const info = () => {
+      const tmp = { ...db(), settings: { ...s, receiptPrefix: f.receiptPrefix.value.trim() || s.receiptPrefix, bookingPrefix: f.bookingPrefix.value.trim() || s.bookingPrefix, receiptDigits: Number(f.receiptDigits.value), bookingDigits: Number(f.bookingDigits.value) } };
+      const R = Store.maxUsed('R', f.fy.value, tmp), B = Store.maxUsed('B', f.fy.value, tmp);
+      const pr = Store.peekNo('R', f.fy.value, tmp), pb = Store.peekNo('B', f.fy.value, tmp);
+      const pad = (n, d, p) => `${p}/${f.fy.value}/${String(n).padStart(d, '0')}`;
+      const nr = Number(f.nextR.value) || pr.n, nb = Number(f.nextB.value) || pb.n;
+      $('#nb-info').innerHTML = `Last receipt used in ${f.fy.value}: <b>${esc(R.last || 'none')}</b> · next receipt will be <b>${esc(pad(Math.max(nr, R.n + 1), tmp.settings.receiptDigits, tmp.settings.receiptPrefix))}</b><br>
+        Last booking used: <b>${esc(B.last || 'none')}</b> · next booking will be <b>${esc(pad(Math.max(nb, B.n + 1), tmp.settings.bookingDigits, tmp.settings.bookingPrefix))}</b>`;
+      return { R, B, nr, nb, tmp };
+    };
+    const load = () => { const tmp = db(); f.nextR.value = Store.peekNo('R', f.fy.value, tmp).n; f.nextB.value = Store.peekNo('B', f.fy.value, tmp).n; info(); U.markClean(box); };
+    f.fy.onchange = load; f.oninput = info; f.onchange = info; load();
+    f.onsubmit = async (e) => {
+      e.preventDefault(); const { R, B, nr, nb, tmp } = info(); const t = tmp.settings;
+      if (!/^[A-Za-z0-9-]{1,12}$/.test(t.receiptPrefix) || !/^[A-Za-z0-9-]{1,12}$/.test(t.bookingPrefix)) return toast('Prefixes may use letters, digits and “-” only.', 'bad');
+      if (!(nr >= 1) || !(nb >= 1) || nr % 1 || nb % 1) return toast('Enter whole numbers of 1 or more.', 'bad');
+      if (nr <= R.n) return toast(`Receipt numbers up to ${R.n} are already used in ${f.fy.value} (last: ${R.last}). The next number must be ${R.n + 1} or more.`, 'bad');
+      if (nb <= B.n) return toast(`Booking numbers up to ${B.n} are already used in ${f.fy.value} (last: ${B.last}). The next number must be ${B.n + 1} or more.`, 'bad');
+      const before = Store.peekNo('R', f.fy.value).no;
+      Object.assign(s, { receiptPrefix: t.receiptPrefix, bookingPrefix: t.bookingPrefix, receiptDigits: t.receiptDigits, bookingDigits: t.bookingDigits });
+      s.numberStart = { ...(s.numberStart || {}), ['R:' + f.fy.value]: nr, ['B:' + f.fy.value]: nb };
+      await Store.commit('NUMBERING_SAVE', `FY ${f.fy.value}: next receipt ${before} → ${Store.peekNo('R', f.fy.value).no}, next booking ${Store.peekNo('B', f.fy.value).no}`);
+      toast('Numbering saved – next receipt ' + Store.peekNo('R', f.fy.value).no, 'ok'); done();
+    };
+  }
+
+  /** Settings › Going live: remove the test entries (a backup is downloaded first) */
+  function goLive(box, done) {
+    if (!can('*')) { box.remove(); return; }
+    const c = (k) => (db()[k] || []).length, s = S();
+    box.innerHTML = `<h3>🚀 Going live – remove test entries</h3>
+      ${s.liveFrom ? `<p class="small">Test entries were last cleared on <b>${esc(fmtDate(s.liveFrom))}</b>.</p>` : ''}
+      <p class="small">Before the trust starts using the app for real, remove the receipts, payments, bookings and other entries made while trying it out. Settings, users, venues / pujas, the rate list and audited accounts are kept. A <b>backup</b> of everything is downloaded first, and the removal is recorded in the Audit Log. If cloud sync is on, the entries are removed on all devices.</p>
+      <form id="gl-form" data-nodirty autocomplete="off"><div class="grid g2">
+        <label class="chk"><input type="checkbox" name="receipts" checked> Receipts / payments (${c('donations')}) and the sent log (${c('sendLog')})</label>
+        <label class="chk"><input type="checkbox" name="bookings" checked> Bookings (${c('bookings')}) and blocked dates (${c('blocks')})</label>
+        <label class="chk"><input type="checkbox" name="accounts" checked> Accounts entries – income / expense (${c('transactions')})</label>
+        <label class="chk"><input type="checkbox" name="statements" checked> Uploaded bank / Paytm statements (${c('statements')})</label>
+        <label class="chk"><input type="checkbox" name="devotees"> Members / devotees (${c('devotees')}) <span class="small muted">– leave unticked if the real devotee list is already loaded</span></label>
+        <label class="chk"><input type="checkbox" name="audit"> Audit log of the test period (${c('audit')} entries) <span class="small muted">– usually kept</span></label></div>
+        <div class="grid g3"><label>First receipt number after going live<input name="startNo" type="number" min="1" value="1"></label>
+          <label>Type <b>CLEAR TEST DATA</b> to confirm<input name="confirm" autocomplete="off"></label><div></div></div>
+        <div class="row" style="justify-content:flex-end"><button class="btn danger">Download backup &amp; remove test entries</button></div></form>`;
+    $('#gl-form').onsubmit = async (e) => {
+      e.preventDefault(); const f = e.target;
+      if (f.confirm.value.trim().toUpperCase() !== 'CLEAR TEST DATA') return toast('Type CLEAR TEST DATA in the box to confirm.', 'bad');
+      const what = {}; for (const k of ['receipts', 'bookings', 'accounts', 'statements', 'devotees', 'audit']) what[k] = f[k].checked;
+      if (!Object.values(what).some(Boolean)) return toast('Tick what should be removed.', 'bad');
+      if (!(await ask('Remove test entries', 'This removes the ticked entries permanently (a backup is downloaded now). Continue?', { danger: true, okText: 'Remove' }))) return;
+      try {
+        if (Store.cloud.enabled) await Store.cloud.sync({ force: true }).catch(() => {});
+        const blob = await Store.backupBlob(); U.download(`SGSMT-backup-before-going-live-${today()}.sgsmt`, blob, 'application/json');
+        const n = await Store.clearTestData(what, f.startNo.value);
+        if (Store.cloud.enabled) await Store.cloud.flush().catch(() => {});
+        toast('Test entries removed: ' + Object.entries(n).filter(([, v]) => v).map(([k, v]) => v + ' ' + k).join(', '), 'ok');
+        App.navBadges(); done();
+      } catch (er) { toast(er.message, 'bad'); }
     };
   }
 

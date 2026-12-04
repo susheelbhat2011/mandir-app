@@ -114,12 +114,28 @@ const U = (() => {
   // ---- UI ----
   let toastTimer;
   function toast(msg, kind = '') { const t = $('#toast'); t.textContent = msg; t.className = 'toast ' + kind; clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.add('hidden'), kind === 'bad' ? 5000 : 2800); }
+  // ---- unsaved forms: warn before leaving a half-filled form ----
+  const snap = new WeakMap(), submitted = new WeakMap();
+  document.addEventListener('submit', (e) => { submitted.set(e.target, Date.now()); }, true);
+  const valOf = (i) => i.type === 'checkbox' || i.type === 'radio' ? i.checked : i.tagName === 'SELECT' ? [...i.selectedOptions].map(o => o.value).join('|') : i.value;
+  const defOf = (i) => i.type === 'checkbox' || i.type === 'radio' ? i.defaultChecked : i.tagName === 'SELECT' ? ([...i.options].filter(o => o.defaultSelected).map(o => o.value).join('|') || (i.options[0] ? i.options[0].value : '')) : i.defaultValue;
+  const fields = (root) => root ? [...root.querySelectorAll('form input, form textarea, form select')].filter(i => i.type !== 'file' && i.type !== 'hidden' && !i.readOnly && !i.disabled && !i.closest('[data-nodirty]')) : [];
+  /** remember how the form looks once it is set up (values filled in by the app are not "changes") */
+  function markClean(root) { queueMicrotask(() => fields(root).forEach(i => snap.set(i, valOf(i)))); } // right after the screen / window is set up
+  function isDirty(root) {
+    return fields(root).some(i => !(Date.now() - (submitted.get(i.form) || 0) < 4000) /* just saved */ && valOf(i) !== (snap.has(i) ? snap.get(i) : defOf(i)));
+  }
+  const LEAVE_MSG = 'This form has changes that are not saved.\n\nLeave without saving?';
+  function okToLeave(root) { return !isDirty(root) || confirm(LEAVE_MSG); }
+
   function modal(html, opts = {}) {
     const m = $('#modal'); $('#modal-body').innerHTML = html; m.classList.remove('hidden');
     $('.modal-box', m).classList.toggle('wide', !!opts.wide);
     const close = () => { m.classList.add('hidden'); $('#modal-body').innerHTML = ''; opts.onClose && opts.onClose(); };
-    $('.modal-close', m).onclick = close;
-    m.onclick = (e) => { if (e.target === m && !opts.sticky) close(); };
+    const userClose = () => { if (okToLeave($('#modal-body'))) close(); };
+    $('.modal-close', m).onclick = userClose;
+    m.onclick = (e) => { if (e.target === m && !opts.sticky) userClose(); };
+    markClean($('#modal-body'));
     const first = $('#modal-body input:not([readonly]):not([type=hidden]), #modal-body select'); first && setTimeout(() => first.focus(), 30);
     return { root: $('#modal-body'), close };
   }
@@ -144,6 +160,7 @@ const U = (() => {
   const sum = (arr, f = x => x) => round2(arr.reduce((a, x) => a + (Number(f(x)) || 0), 0));
 
   return { $, $$, esc, uid, round2, inr, inrShort, amountInWords, today, toISO, parseISO, fmtDate, fmtDT, addDays, MONTHS, MONTHS_FULL, fy, fyRange,
+    markClean, isDirty, okToLeave,
     parseAnyDate, cleanMobile, isMobile, isEmail, isPAN, titleCase, parseCSV, toCSV, download, readFileText, readFileDataURL, readFileBuffer, loadScript,
     toast, modal, closeModal, ask, formData, debounce, sum };
 })();

@@ -11,12 +11,21 @@ const App = (() => {
   function can(p) { const s = Store.session; if (!s) return false; const list = PERMS[s.role] || []; return list.includes('*') || list.includes(p); }
 
   const ROUTES = {
-    dashboard: V.dashboard, donate: V.donate, receipts: V.receipts, devotees: V.devotees, calendar: Bookings.calendar, bookings: Bookings.list, mis: MIS.donors, analysis: MIS.expenses, reconcile: Recon.view, audited: Audited.view, categorise: Categorise.view, cloud: CloudView.view,
+    dashboard: V.dashboard, donate: V.donate, receipts: V.receipts, devotees: V.devotees, calendar: Bookings.calendar, bookings: Bookings.list, mis: MIS.donors, analysis: MIS.expenses, reconcile: Recon.view, audited: Audited.view, categorise: Categorise.view, cloud: CloudView.view, approvals: Approvals.view,
     accounts: V.accounts, import: V.importView, reports: V.reports, settings: V.settings, users: V.users, backup: V.backup, audit: V.audit,
   };
 
-  let navIdx = -1;
-  function goBack() { if (navIdx > 0) history.back(); else location.hash = '#/dashboard'; }
+  let navIdx = -1, curHash = location.hash, leaveOkAt = 0;
+  /** unsaved form on the screen (or in an open window)? ask before leaving */
+  function leaveOk() {
+    if (!Store.session || Date.now() - leaveOkAt < 1500) return true;
+    const modalOpen = !$('#modal').classList.contains('hidden');
+    const dirty = U.isDirty($('#view')) || (modalOpen && U.isDirty($('#modal-body')));
+    if (!dirty) return true;
+    if (!confirm('This form has changes that are not saved.\n\nLeave without saving?')) return false;
+    leaveOkAt = Date.now(); return true; // don't ask again for the navigation that follows
+  }
+  function goBack() { if (!leaveOk()) return; if (navIdx > 0) history.back(); else location.hash = '#/dashboard'; }
   function route() {
     if (!Store.session) return;
     const [path, qs] = (location.hash.replace(/^#\/?/, '') || 'dashboard').split('?');
@@ -29,15 +38,18 @@ const App = (() => {
     if (!history.state || history.state.idx === undefined) history.replaceState({ idx: navIdx + 1 }, '');
     navIdx = history.state.idx;
     $('#backbar').classList.toggle('hidden', name === 'dashboard' && !qs);
-    const el = $('#view');
+    const el = $('#view'); el.onclick = null; curHash = location.hash;
     try { ROUTES[name](el, params); }
     catch (e) { console.error(e); el.innerHTML = `<div class="card"><h3>Something went wrong</h3><p class="error">${U.esc(e.message)}</p></div>`; }
     if (name === 'donate' && params.mobile) { const m = $('#f-mobile'); if (m) { m.value = params.mobile; m.dispatchEvent(new Event('input')); } }
     window.scrollTo(0, 0);
+    U.markClean(el);
     navBadges();
   }
   /** count badges on menu items that need attention */
   function navBadges() {
+    const ap = $('#sidebar a[data-route="approvals"]');
+    if (ap && Store.db) { const n = Approvals.pendingCount(); let b = ap.querySelector('.nbadge'); if (!n) { if (b) b.remove(); } else { if (!b) { b = document.createElement('span'); b.className = 'nbadge'; ap.appendChild(b); } b.textContent = n; } }
     const a = $('#sidebar a[data-route="categorise"]'); if (!a || !Store.db) return;
     const n = Categorise.count(); let b = a.querySelector('.nbadge');
     if (!n) { if (b) b.remove(); return; }
@@ -250,9 +262,18 @@ const App = (() => {
     $('#user-chip').onclick = mySignIn;
     $('#nav-mysignin').onclick = (e) => { e.preventDefault(); $('#sidebar').classList.remove('open'); mySignIn(); };
     $('#nav-install').onclick = (e) => { e.preventDefault(); $('#sidebar').classList.remove('open'); install(); };
-    window.addEventListener('hashchange', route);
+    window.addEventListener('hashchange', () => {
+      // phone / browser back button while a form is half filled: stay unless the user agrees to leave
+      if (!leaveOk()) { history.replaceState({ idx: navIdx }, '', curHash || '#/dashboard'); return; }
+      route();
+    });
+    document.addEventListener('click', (e) => {
+      const a = e.target.closest && e.target.closest('a[href^="#/"]');
+      if (a && !leaveOk()) { e.preventDefault(); e.stopPropagation(); }
+    }, true);
+    window.addEventListener('beforeunload', (e) => { if (Store.session && (U.isDirty($('#view')) || U.isDirty($('#modal-body')))) { e.preventDefault(); e.returnValue = ''; } });
     $('#bk-back').onclick = goBack;
-    $('#bk-home').onclick = () => { location.hash = '#/dashboard'; };
+    $('#bk-home').onclick = () => { if (leaveOk()) location.hash = '#/dashboard'; };
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#modal').classList.contains('hidden')) { const c = $('.modal-close'); c && c.click(); } });
   }
 

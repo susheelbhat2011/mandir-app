@@ -211,3 +211,5 @@ tr.void td{color:#999;text-decoration:line-through}
 .backbar{display:flex;gap:8px;margin:0 0 10px}
 .backbar .btn{padding:5px 12px}
 @media print{.backbar{display:none!important}}
+
+label.chk{font-weight:400;display:flex;gap:8px;align-items:flex-start}label.chk input{width:auto;margin-top:3px}

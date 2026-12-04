@@ -85,7 +85,7 @@ const Store = (() => {
         contact: 'Ramesh Bhat: 9911156677; Satish Bhat: 9717125354',
         bankAc: '4099 0001 0016 5979', ifsc: 'PUNB0409900', bankName: 'SHRI GAURI SHANKAR MANDIR TRUST',
         bankBranch: 'Punjab National Bank, Sector-14, Gurugram (HR)',
-        receiptPrefix: 'SGSMT', bookingPrefix: 'BK',
+        receiptPrefix: 'SGSMT', bookingPrefix: 'BK', receiptDigits: 5, bookingDigits: 4, numberStart: {}, approvalMode: 'all',
         note1: 'Please avoid making online donations via credit cards, as additional processing charges apply.',
         note2: 'This receipt is invalid in case of non-realization of Cheque/Money Instruments',
         pan: 'ABDTS6017P', exemption80G: '',
@@ -101,7 +101,7 @@ const Store = (() => {
       users: [],
       counters: {},
       devotees: [],
-      donations: [], sendLog: [],
+      donations: [], sendLog: [], approvals: [],
       transactions: [],
       resources: officialResources(),
       bookings: [],
@@ -337,11 +337,47 @@ const Store = (() => {
   }
 
   // ---------- numbering ----------
+  /** highest number already used this financial year (cancelled receipts count – a number is never reused) */
+  function maxUsed(kind, f, d = state.db) {
+    const s = d.settings, prefix = kind === 'R' ? s.receiptPrefix : s.bookingPrefix;
+    const pre = `${prefix}/${f}/`, field = kind === 'R' ? 'receiptNo' : 'bookingNo';
+    let m = 0, last = '';
+    for (const o of (kind === 'R' ? d.donations : d.bookings) || []) { const v = String(o[field] || ''); if (v.startsWith(pre)) { const n = parseInt(v.slice(pre.length), 10); if (n > m) { m = n; last = v; } } }
+    return { n: m, last };
+  }
+  /** the number the next receipt / booking will get: after the highest one used, and not below the
+   *  starting number set in Settings › Receipt numbering */
+  function peekNo(kind, f, d = state.db) {
+    const s = d.settings, key = kind + ':' + f;
+    const n = Math.max(maxUsed(kind, f, d).n + 1, Number((s.numberStart || {})[key]) || 1);
+    const prefix = kind === 'R' ? s.receiptPrefix : s.bookingPrefix, digits = Number(kind === 'R' ? s.receiptDigits : s.bookingDigits) || (kind === 'R' ? 5 : 4);
+    return { n, no: `${prefix}/${f}/${String(n).padStart(digits, '0')}` };
+  }
   function nextNo(kind, dateISO, d = state.db) {
-    const s = d.settings; const f = U.fy(dateISO);
-    const key = kind + ':' + f; d.counters[key] = (d.counters[key] || 0) + 1;
-    const prefix = kind === 'R' ? s.receiptPrefix : s.bookingPrefix;
-    return `${prefix}/${f}/${String(d.counters[key]).padStart(kind === 'R' ? 5 : 4, '0')}`;
+    const f = U.fy(dateISO), p = peekNo(kind, f, d);
+    d.counters[kind + ':' + f] = p.n; // kept for reference
+    return p.no;
+  }
+
+  /** before going live: remove the records entered while testing (a backup is downloaded first) */
+  async function clearTestData(what, startNo) {
+    const db = state.db, n = {};
+    const wipe = (k) => { n[k] = (db[k] || []).length; db[k] = []; };
+    if (what.receipts) { wipe('donations'); wipe('sendLog'); }
+    if (what.bookings) { wipe('bookings'); wipe('blocks'); }
+    if (what.accounts) wipe('transactions');
+    if (what.statements) wipe('statements');
+    if (what.devotees) wipe('devotees');
+    wipe('approvals');
+    if (what.receipts || what.bookings) db.counters = {};
+    const f = U.fy(U.today ? U.today() : new Date().toISOString().slice(0, 10));
+    db.settings.numberStart = { ...(db.settings.numberStart || {}) };
+    if (what.receipts) db.settings.numberStart['R:' + f] = Math.max(1, Number(startNo) || 1);
+    if (what.bookings) db.settings.numberStart['B:' + f] = 1;
+    if (what.audit) db.audit = [];
+    db.settings.liveFrom = new Date().toISOString().slice(0, 10);
+    await commit('GO_LIVE_CLEAR_TEST_DATA', 'Removed: ' + Object.entries(n).map(([k, v]) => `${k} ${v}`).join(', ') + (what.audit ? ' · audit log cleared' : '') + (what.receipts ? ` · receipts restart at ${db.settings.numberStart['R:' + f]}` : ''));
+    return n;
   }
 
   // ======================= CLOUD SYNC =======================
@@ -519,7 +555,7 @@ const Store = (() => {
 
   return {
     init, setup, login, logout, commit, addUser, resetPassword, changeOwnPassword, setUserActive, setUserRole,
-    nextNo, backupBlob, restoreBackup, checkPassword, officialResources, setPin, removePin, loginPin, hasPin, checkPin, cloud: cloudApi,
+    nextNo, peekNo, maxUsed, clearTestData, backupBlob, restoreBackup, checkPassword, officialResources, setPin, removePin, loginPin, hasPin, checkPin, cloud: cloudApi,
     get db() { return state.db; }, get session() { return session; },
   };
 })();

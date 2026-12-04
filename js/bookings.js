@@ -198,10 +198,14 @@ const Bookings = (() => {
       const { devotee } = V.upsertDevotee({ mobile: x.mobile, name: x.name, email: x.email, address: x.address });
       let bk = existing;
       if (existing) {
-        if (JSON.stringify(b.addons || []) !== JSON.stringify(addons)) { b.addons = addons; }
-        const changed = ['resourceId', 'date', 'slot', 'rate', 'discount', 'advance'].filter(k => String(b[k]) !== String(k === 'rate' ? rate : k === 'discount' ? discount : k === 'advance' ? advance : x[k]));
-        Object.assign(b, { resourceId: x.resourceId, date: x.date, slot: x.slot, name: x.name, email: x.email, address: x.address, occasion: x.occasion, guests: x.guests, notes: x.notes, rate, discount, advance, updatedAt: Date.now(), updatedBy: Store.session.username });
-        await Store.commit('BOOKING_EDIT', `${b.bookingNo} ${changed.join(',')}`);
+        const nv = { resourceId: x.resourceId, date: x.date, slot: x.slot, name: x.name, email: x.email, address: x.address, occasion: x.occasion, guests: x.guests, notes: x.notes, rate, discount, advance, addons };
+        const p = {}; for (const k of Object.keys(nv)) if (JSON.stringify(b[k] ?? '') !== JSON.stringify(nv[k] ?? '')) p[k] = nv[k];
+        if (!Object.keys(p).length) { U.closeModal(); if (submitter === 'pay') location.hash = '#/donate?booking=' + b.id; else toast('Nothing was changed', 'ok'); return; }
+        Object.assign(p, { updatedAt: Date.now(), updatedBy: Store.session.username });
+        const r = await Approvals.request({ kind: 'booking-edit', title: `Change booking ${b.bookingNo} – ${b.name}, ${fmtDate(b.date)}`, action: 'BOOKING_EDIT', details: `${b.bookingNo} ${Object.keys(p).filter(k => !/^updated/.test(k)).join(',')}`,
+          changes: [{ list: 'bookings', id: b.id, label: 'Booking ' + b.bookingNo, patch: p, check: 'booking' }] });
+        if (!r) return;
+        if (r === 'requested') { U.closeModal(); done(); if (submitter === 'pay') location.hash = '#/donate?booking=' + b.id; return; }
       } else {
         bk = { id: U.uid(), bookingNo: Store.nextNo('B', x.date), resourceId: x.resourceId, date: x.date, slot: x.slot, devoteeId: devotee.id, mobile: x.mobile, name: x.name, email: x.email, address: x.address,
           occasion: x.occasion, guests: x.guests, notes: x.notes, rate, addons, discount, advance, status: 'booked', createdBy: Store.session.username, createdAt: Date.now() };
@@ -258,7 +262,7 @@ const Bookings = (() => {
       $('#bl-body').innerHTML = rows.map(b => { const rr = res(b.resourceId) || {}, f = V.bookingFinance(b), s = bookingState(b); return `<tr class="${b.status === 'cancelled' ? 'void' : ''}">
         <td class="nowrap">${esc(b.bookingNo)}</td><td class="nowrap">${esc(fmtDate(b.date))}<br><span class="small muted">${esc(b.slot)}</span></td><td>${esc(rr.name)}${b.occasion ? '<br><span class="small muted">' + esc(b.occasion) + '</span>' : ''}</td>
         <td>${esc(b.name)}<br><span class="small muted">${esc(b.mobile)}</span></td><td class="num">${inr(f.total)}</td><td class="num">${inr(f.paid)}</td><td class="num">${f.pending ? '<b>' + inr(f.pending) + '</b>' : '–'}</td>
-        <td><span class="badge ${s.cls}">${esc(s.label)}</span></td>
+        <td><span class="badge ${s.cls}">${esc(s.label)}</span>${Approvals.badge('bookings', b.id)}</td>
         <td class="nowrap">${b.status !== 'cancelled' ? `${f.pending > 0 && can('donate') ? `<a class="btn sm primary" href="#/donate?booking=${b.id}">Collect</a>` : ''}
           <button class="btn sm" data-pay="${b.id}">Payments</button> ${can('book') ? `<button class="btn sm" data-edit="${b.id}">Edit</button>` : ''}
           ${can('void') ? `${b.status !== 'completed' && b.date <= td ? `<button class="btn sm" data-done="${b.id}">Completed</button>` : ''} <button class="btn sm danger" data-cancel="${b.id}">Cancel</button>` : ''}` : `<span class="small muted">${esc(b.cancelReason || '')}</span>`}</td></tr>`; }).join('') || '<tr><td colspan="9" class="muted">No bookings.</td></tr>';
@@ -278,8 +282,10 @@ const Bookings = (() => {
       if (t.dataset.cancel) {
         const b = get(t.dataset.cancel), f = V.bookingFinance(b);
         const reason = await ask('Cancel booking ' + b.bookingNo, `The slot will become free again.${f.paid ? `<br><b>${inr(f.paid)}</b> has been received. If you refund it, record the refund as an expense in Accounts (category “Other Expense”) – receipts are not changed automatically.` : ''}`, { input: 'Reason for cancellation', danger: true, okText: 'Cancel booking' });
-        if (!reason) return; b.status = 'cancelled'; b.cancelReason = reason; b.cancelledBy = Store.session.username; b.cancelledAt = Date.now();
-        await Store.commit('BOOKING_CANCEL', `${b.bookingNo} – ${reason}`); render();
+        if (!reason) return;
+        await Approvals.request({ kind: 'booking-cancel', title: `Cancel booking ${b.bookingNo} – ${b.name}, ${fmtDate(b.date)}`, reason, action: 'BOOKING_CANCEL', details: `${b.bookingNo} – ${reason}`,
+          changes: [{ list: 'bookings', id: b.id, label: 'Booking ' + b.bookingNo, patch: { status: 'cancelled', cancelReason: reason, cancelledBy: Store.session.username, cancelledAt: Date.now() } }] });
+        render();
       }
     };
     $('#bl-csv').onclick = () => U.download(`bookings_${today()}.csv`, U.toCSV([['Booking No', 'Date', 'Slot', 'Venue/Puja', 'Name', 'Mobile', 'Email', 'Occasion', 'Rate', 'Discount', 'Total', 'Advance Required', 'Paid', 'Pending', 'Status'],
