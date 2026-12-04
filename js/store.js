@@ -235,6 +235,10 @@ const Store = (() => {
     ];
   }
 
+  const DEFAULT_BANKS = ['State Bank of India', 'Punjab National Bank', 'HDFC Bank', 'ICICI Bank', 'Axis Bank', 'Kotak Mahindra Bank', 'Bank of Baroda', 'Canara Bank', 'Union Bank of India', 'Bank of India', 'Indian Bank', 'Central Bank of India',
+    'Indian Overseas Bank', 'UCO Bank', 'Bank of Maharashtra', 'Punjab & Sind Bank', 'IDBI Bank', 'Yes Bank', 'IndusInd Bank', 'IDFC First Bank', 'Federal Bank', 'RBL Bank', 'South Indian Bank', 'Karur Vysya Bank', 'City Union Bank',
+    'Bandhan Bank', 'AU Small Finance Bank', 'Standard Chartered Bank', 'HSBC', 'DBS Bank', 'Haryana State Co-operative Apex Bank', 'Sarva Haryana Gramin Bank', 'Delhi State Co-operative Bank', 'Post Office'];
+  const defaultBanks = () => DEFAULT_BANKS.slice();
   function migrate(db) {
     const f = freshDB();
     for (const k of Object.keys(f)) if (db[k] === undefined) db[k] = f[k];
@@ -248,6 +252,7 @@ const Store = (() => {
     if (!s.g80Status) { if (s.exemption80G) { s.g80Status = 'approved'; s.g80Urn = s.exemption80G; } else s.g80Status = 'applied'; }
     if (!s.audited) s.audited = {};
     if (!s.payeeNotes) s.payeeNotes = {};
+    if (!Array.isArray(s.banks) || !s.banks.length) s.banks = defaultBanks();
     // one-time: statement entries posted earlier under a fallback category go to the review queue
     if (!s.reviewQueueInit) {
       s.reviewQueueInit = true;
@@ -555,7 +560,7 @@ const Store = (() => {
 
   return {
     init, setup, login, logout, commit, addUser, resetPassword, changeOwnPassword, setUserActive, setUserRole,
-    nextNo, peekNo, maxUsed, clearTestData, backupBlob, restoreBackup, checkPassword, officialResources, setPin, removePin, loginPin, hasPin, checkPin, cloud: cloudApi,
+    defaultBanks, nextNo, peekNo, maxUsed, clearTestData, backupBlob, restoreBackup, checkPassword, officialResources, setPin, removePin, loginPin, hasPin, checkPin, cloud: cloudApi,
     get db() { return state.db; }, get session() { return session; },
   };
 })();

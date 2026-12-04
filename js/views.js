@@ -311,12 +311,10 @@ const V = (() => {
     });
   }
   /** banks for the "drawn on" list: the main Indian banks plus every bank / branch already used on a receipt */
-  const BANKS = ['State Bank of India', 'Punjab National Bank', 'HDFC Bank', 'ICICI Bank', 'Axis Bank', 'Kotak Mahindra Bank', 'Bank of Baroda', 'Canara Bank', 'Union Bank of India', 'Bank of India', 'Indian Bank', 'Central Bank of India',
-    'Indian Overseas Bank', 'UCO Bank', 'Bank of Maharashtra', 'Punjab & Sind Bank', 'IDBI Bank', 'Yes Bank', 'IndusInd Bank', 'IDFC First Bank', 'Federal Bank', 'RBL Bank', 'South Indian Bank', 'Karur Vysya Bank', 'City Union Bank',
-    'Bandhan Bank', 'AU Small Finance Bank', 'Standard Chartered Bank', 'HSBC', 'DBS Bank', 'Haryana State Co-operative Apex Bank', 'Sarva Haryana Gramin Bank', 'Delhi State Co-operative Bank', 'Post Office'];
   function bankList() {
     const used = [...new Set(db().donations.map(d => String(d.bankDrawn || '').split(',')[0].trim()).filter(Boolean))];
-    return [...used, ...BANKS.filter(b => !used.some(u => u.toLowerCase() === b.toLowerCase()))];
+    const list = S().banks && S().banks.length ? S().banks : Store.defaultBanks();
+    return [...used, ...list.filter(b => !used.some(u => u.toLowerCase() === b.toLowerCase()))];
   }
   function personFields(p = {}) {
     return `<div class="grid g3">
@@ -806,7 +804,8 @@ const V = (() => {
           ${f('g80Applied', 'Applied on', 'type="date"')}</div>
         <div class="grid g4">${f('g80Urn', '80G Unique Registration No. (URN)', 'maxlength="30" style="text-transform:uppercase"')}${f('g80Date', 'Approval date', 'type="date"')}${f('g80From', 'Valid from', 'type="date"')}${f('g80To', 'Valid up to', 'type="date"')}</div>
         <div id="st-tax-info" class="small"></div></div>
-      <div class="card"><h3>Lists</h3><div class="grid g4">${ta('donationPurposes', 'Donation purposes')}${ta('modes', 'Payment modes')}${ta('incomeCategories', 'Income categories')}${ta('expenseCategories', 'Expense categories')}</div></div>
+      <div class="card"><h3>Lists</h3><div class="grid g4">${ta('donationPurposes', 'Donation purposes')}${ta('modes', 'Payment modes')}${ta('incomeCategories', 'Income categories')}${ta('expenseCategories', 'Expense categories')}</div>
+        <div class="grid g2">${ta('banks', 'Banks for cheque / DD “drawn on”')}<p class="small muted" style="align-self:center">The bank drop-down on the donation and booking payment screens shows these banks, after any bank already used on a receipt. Add, remove or re-order them here (one per line), then <b>Save settings</b>.</p></div></div>
       <div class="row" style="justify-content:flex-end"><button class="btn primary">Save settings</button></div></form>
       <div class="card" style="margin-top:16px" id="st-num"></div>
       <div class="card" style="margin-top:16px" id="st-live"></div>
@@ -832,6 +831,8 @@ const V = (() => {
     $$('[data-imgreset]').forEach(b => b.onclick = async () => { s[b.dataset.imgreset] = null; await Store.commit('SETTINGS_IMAGE', b.dataset.imgreset + ' reset'); App.brand(); settings(el); });
     $('#st-form').onsubmit = async (e) => {
       e.preventDefault(); const x = formData(e.target);
+      x.banks = [...new Set(String(x.banks || '').split('\n').map(v => v.trim()).filter(Boolean))];
+      if (!x.banks.length) return toast('Keep at least one bank in the bank list.', 'bad');
       for (const k of ['donationPurposes', 'modes', 'incomeCategories', 'expenseCategories']) { x[k] = [...new Set(x[k].split('\n').map(v => v.trim()).filter(Boolean))]; if (!x[k].length) return toast(k + ' cannot be empty', 'bad'); }
       if (!x.modes.some(m => /^cash$/i.test(m))) return toast('Payment modes must include “Cash”.', 'bad');
       for (const k of ['openingCash', 'openingBank']) x[k] = round2(x[k]);
