@@ -9,14 +9,17 @@ const Bookings = (() => {
   const activeRes = () => db().resources.filter(r => r.active);
   const isFull = (slot) => /full/i.test(slot);
   const rateFor = (r, slot) => Number((r.slotRates || {})[slot] ?? r.rate) || 0;
+  /** ids a resource occupies: itself + linked venues (e.g. 11th Day Kriya uses the Yagya Shala and Kitchen) */
+  const occ = (id) => { const r = res(id); return [id, ...((r && r.uses) || [])]; };
+  const overlaps = (a, b) => { const x = occ(a), y = occ(b); return x.some(i => y.includes(i)); };
 
   // ---------- availability engine ----------
   function blocksOn(resourceId, date, slot) {
-    return db().blocks.filter(b => b.from <= date && b.to >= date && (b.resourceId === 'ALL' || b.resourceId === resourceId)
+    return db().blocks.filter(b => b.from <= date && b.to >= date && (b.resourceId === 'ALL' || occ(resourceId).includes(b.resourceId))
       && (b.slot === 'ALL' || !slot || b.slot === slot || isFull(b.slot) || isFull(slot)));
   }
   function bookingsOn(resourceId, date, excludeId) {
-    return db().bookings.filter(b => b.status !== 'cancelled' && b.resourceId === resourceId && b.date === date && b.id !== excludeId);
+    return db().bookings.filter(b => b.status !== 'cancelled' && b.date === date && b.id !== excludeId && overlaps(b.resourceId, resourceId));
   }
   /** Returns null if free, otherwise a reason string. */
   function conflict(resourceId, date, slot, excludeId) {
@@ -25,8 +28,9 @@ const Bookings = (() => {
     const bl = blocksOn(resourceId, date, slot); if (bl.length) return 'Blocked: ' + bl[0].reason;
     const cap = Number(r.capacity) || 1;
     const existing = bookingsOn(resourceId, date, excludeId);
-    if (isFull(slot)) { if (existing.length) return `Already booked (${existing.map(b => b.slot).join(', ')})`; return null; }
-    if (existing.some(b => isFull(b.slot))) return 'Booked for the full day';
+    const who = (b) => b.resourceId === resourceId ? b.slot : (res(b.resourceId) || {}).name + ' – ' + b.slot;
+    if (isFull(slot)) { if (existing.length) return `Already booked (${existing.map(who).join(', ')})`; return null; }
+    if (existing.some(b => isFull(b.slot))) return 'Booked for the full day' + (existing.some(b => b.resourceId !== resourceId) ? ` (${existing.map(who).join(', ')})` : '');
     const same = existing.filter(b => b.slot === slot).length;
     if (same >= cap) return `Fully booked for ${slot}`;
     return null;
@@ -101,7 +105,7 @@ const Bookings = (() => {
     for (const r of list) {
       html += `<h3 style="margin-top:14px"><i style="display:inline-block;width:12px;height:12px;background:${r.color};border-radius:3px"></i> ${esc(r.name)} <span class="small muted">${esc(r.kind)} · advance ${inr(r.advance)}</span></h3>`;
       for (const s of slotStatus(r, date)) {
-        const own = s.bookings.filter(b => b.slot === s.slot);
+        const own = s.bookings.filter(b => b.slot === s.slot || b.resourceId !== r.id);
         html += `<div class="slot-row ${s.free ? 'free' : s.blocked ? 'blocked' : 'booked'}"><div><b>${esc(s.slot)}</b> · Rate ${inr(rateFor(r, s.slot))}
           ${own.map(b => { const f = V.bookingFinance(b), st = bookingState(b); return `<div class="small">📌 ${esc(b.bookingNo)} – ${esc(b.name)} (${esc(b.mobile)}) · Total ${inr(f.total)} · Paid ${inr(f.paid)} · <b>Pending ${inr(f.pending)}</b> <span class="badge ${st.cls}">${esc(st.label)}</span>
             ${f.pending > 0 && can('donate') ? `<a class="btn sm" href="#/donate?booking=${b.id}">Collect</a>` : ''}</div>`; }).join('')}
@@ -144,21 +148,32 @@ const Bookings = (() => {
       <div class="grid g4"><label>Rate (₹)<input name="rate" id="bk-rate" type="number" min="0" step="1" ${rateEdit ? '' : 'readonly'}></label>
       <label>Discount (₹)<input name="discount" id="bk-disc" type="number" min="0" step="1" value="${esc(b.discount || 0)}" ${rateEdit ? '' : 'readonly'}></label>
       <label>Total payable<input id="bk-total" readonly></label><label>Advance required (₹)<input name="advance" id="bk-adv" type="number" min="0" ${rateEdit ? '' : 'readonly'}></label></div>
+      <div id="bk-addons"></div><div id="bk-rnote" class="small muted" style="margin:-4px 0 8px"></div>
       ${existing ? `<p class="small">Paid so far: <b>${inr(V.bookingFinance(b).paid)}</b></p>` : ''}
       <div class="row" style="justify-content:flex-end"><button type="submit" class="btn" name="go" value="save">Save${existing ? '' : ' as tentative'}</button>${existing ? '' : '<button type="submit" class="btn primary" name="go" value="pay">Save &amp; collect advance</button>'}</div></form>`, { wide: true });
     const f = $('#bk-form'); let submitter = 'save';
     f.querySelectorAll('button[type=submit]').forEach(x => x.onclick = () => { submitter = x.value; });
     const fillSlots = (keep) => { const r = res(f.resourceId.value); $('#bk-slot').innerHTML = r.slots.map(s => `<option ${s === keep ? 'selected' : ''}>${esc(s)}</option>`).join(''); };
-    const price = (reset) => {
+    const fillAddons = (useSaved) => {
+      const r = res(f.resourceId.value), list = r.addons || [];
+      const chosen = (n) => useSaved && existing ? (b.addons || []).some(a => a.name === n) : list.find(a => a.name === n).default;
+      $('#bk-addons').innerHTML = list.length ? `<div class="small" style="margin-bottom:8px"><b>Additional charges:</b> ${list.map((a, i) => `<label style="display:inline;font-weight:400;margin-right:14px"><input type="checkbox" data-addon="${i}" style="width:auto" ${chosen(a.name) ? 'checked' : ''}> ${esc(a.name)} (${a.rate ? inr(a.rate) : 'paid directly'})</label>`).join('')}</div>` : '';
+      $('#bk-rnote').textContent = r.notes || '';
+      $('#bk-addons').onchange = () => price(false, true);
+    };
+    const addonsSel = () => { const r = res(f.resourceId.value); return [...f.querySelectorAll('[data-addon]')].filter(c => c.checked).map(c => r.addons[c.dataset.addon]).map(a => ({ name: a.name, rate: Number(a.rate) || 0 })); };
+    const price = (reset, addonChange) => {
       const r = res(f.resourceId.value);
       if (reset || !f.rate.value) f.rate.value = existing && !reset ? b.rate : rateFor(r, f.slot.value);
-      if (reset || f.advance.value === '') f.advance.value = existing && !reset ? b.advance : r.advance;
-      $('#bk-total').value = inr(Math.max(0, (Number(f.rate.value) || 0) - (Number(f.discount.value) || 0)));
+      const tot = Math.max(0, (Number(f.rate.value) || 0) + sum(addonsSel(), a => a.rate) - (Number(f.discount.value) || 0));
+      // full payment needed for confirmation when the advance equals the rate
+      if (reset || f.advance.value === '' || (addonChange && Number(r.advance) >= Number(r.rate))) f.advance.value = existing && !reset && !addonChange ? b.advance : (Number(r.advance) >= Number(r.rate) ? tot : r.advance);
+      $('#bk-total').value = inr(tot);
       const c = conflict(f.resourceId.value, f.date.value, f.slot.value, b.id);
       $('#bk-avail').innerHTML = c ? `<span class="badge bad">Not available</span> ${esc(c)}` : '<span class="badge ok">Available</span>';
     };
-    fillSlots(b.slot || pre.slot); price(!existing);
-    f.resourceId.onchange = () => { fillSlots(); price(true); };
+    fillSlots(b.slot || pre.slot); fillAddons(true); price(!existing);
+    f.resourceId.onchange = () => { fillSlots(); fillAddons(false); price(true); };
     f.slot.onchange = () => price(true); f.date.onchange = () => price(false);
     f.rate.oninput = f.discount.oninput = () => price(false);
     $('#bk-mobile').oninput = () => {
@@ -175,21 +190,22 @@ const Bookings = (() => {
       if (!U.isEmail(x.email)) return toast('Invalid email.', 'bad');
       if (!x.date || (x.date < today() && (!existing || x.date !== b.date))) return toast('Choose today or a future date.', 'bad');
       const c = conflict(x.resourceId, x.date, x.slot, b.id); if (c) return toast('Not available: ' + c, 'bad');
-      const rate = round2(x.rate), discount = round2(x.discount), advance = round2(x.advance);
-      if (rate < 0 || discount < 0 || discount > rate) return toast('Discount cannot exceed the rate.', 'bad');
-      if (advance > rate - discount) return toast('Advance cannot exceed the total.', 'bad');
+      const rate = round2(x.rate), discount = round2(x.discount), advance = round2(x.advance), addons = addonsSel(), gross = rate + sum(addons, a => a.rate);
+      if (rate < 0 || discount < 0 || discount > gross) return toast('Discount cannot exceed the total.', 'bad');
+      if (advance > gross - discount) return toast('Advance cannot exceed the total.', 'bad');
       x.name = U.titleCase(x.name);
       const { devotee } = V.upsertDevotee({ mobile: x.mobile, name: x.name, email: x.email, address: x.address });
       let bk = existing;
       if (existing) {
+        if (JSON.stringify(b.addons || []) !== JSON.stringify(addons)) { b.addons = addons; }
         const changed = ['resourceId', 'date', 'slot', 'rate', 'discount', 'advance'].filter(k => String(b[k]) !== String(k === 'rate' ? rate : k === 'discount' ? discount : k === 'advance' ? advance : x[k]));
         Object.assign(b, { resourceId: x.resourceId, date: x.date, slot: x.slot, name: x.name, email: x.email, address: x.address, occasion: x.occasion, guests: x.guests, notes: x.notes, rate, discount, advance, updatedAt: Date.now(), updatedBy: Store.session.username });
         await Store.commit('BOOKING_EDIT', `${b.bookingNo} ${changed.join(',')}`);
       } else {
         bk = { id: U.uid(), bookingNo: Store.nextNo('B', x.date), resourceId: x.resourceId, date: x.date, slot: x.slot, devoteeId: devotee.id, mobile: x.mobile, name: x.name, email: x.email, address: x.address,
-          occasion: x.occasion, guests: x.guests, notes: x.notes, rate, discount, advance, status: 'booked', createdBy: Store.session.username, createdAt: Date.now() };
+          occasion: x.occasion, guests: x.guests, notes: x.notes, rate, addons, discount, advance, status: 'booked', createdBy: Store.session.username, createdAt: Date.now() };
         db().bookings.push(bk);
-        await Store.commit('BOOKING_ADD', `${bk.bookingNo} ${res(bk.resourceId).name} ${bk.date} ${bk.slot} ${bk.name} total ${rate - discount}`);
+        await Store.commit('BOOKING_ADD', `${bk.bookingNo} ${res(bk.resourceId).name} ${bk.date} ${bk.slot} ${bk.name} total ${gross - discount}`);
       }
       U.closeModal(); toast('Booking saved: ' + bk.bookingNo, 'ok'); done();
       if (submitter === 'pay') location.hash = '#/donate?booking=' + bk.id;
@@ -272,20 +288,23 @@ const Bookings = (() => {
   function resourceList(el) {
     el.innerHTML = `<table><tr><th>Name</th><th>Type</th><th>Slots</th><th class="num">Rate</th><th class="num">Advance</th><th>Per slot</th><th>Status</th><th></th></tr>
       ${db().resources.map(r => `<tr><td><i style="display:inline-block;width:10px;height:10px;background:${r.color};border-radius:2px"></i> ${esc(r.name)}${r.notes ? '<br><span class="small muted">' + esc(r.notes) + '</span>' : ''}</td><td>${esc(r.kind)}</td><td class="small">${r.slots.map(s => esc(s) + (r.slotRates && r.slotRates[s] != null ? ' – ' + inr(r.slotRates[s]) : '')).join('<br>')}</td>
-      <td class="num">${inr(r.rate)}</td><td class="num">${inr(r.advance)}</td><td class="num">${Number(r.capacity) || 1}</td><td>${r.active ? '<span class="badge ok">Active</span>' : '<span class="badge">Inactive</span>'}</td><td><button class="btn sm" data-res="${r.id}">Edit</button></td></tr>`).join('')}</table>`;
+      <td class="num">${inr(r.rate)}${(r.addons || []).length ? '<br><span class="small muted">+ ' + r.addons.map(a => esc(a.name) + ' ' + (a.rate ? inr(a.rate) : 'on call')).join(', ') + '</span>' : ''}${(r.uses || []).length ? '<br><span class="small muted">uses ' + r.uses.map(id => esc((res(id) || {}).name || '?')).join(', ') + '</span>' : ''}</td><td class="num">${inr(r.advance)}</td><td class="num">${Number(r.capacity) || 1}</td><td>${r.active ? '<span class="badge ok">Active</span>' : '<span class="badge">Inactive</span>'}</td><td><button class="btn sm" data-res="${r.id}">Edit</button></td></tr>`).join('')}</table>`;
     el.onclick = (e) => { if (e.target.dataset.res) editResource(res(e.target.dataset.res), () => resourceList(el)); };
   }
   function editResource(r, done) {
     const isNew = !r; r = r || { kind: 'Puja', slots: ['Morning', 'Evening'], rate: 0, advance: 0, capacity: 1, slotRates: {}, active: true, color: COLORS[db().resources.length % COLORS.length] };
     const m = modal(`<h3>${isNew ? 'Add' : 'Edit'} venue / puja</h3><form id="rs-form">
       <div class="grid g2"><label>Name *<input name="name" value="${esc(r.name || '')}" maxlength="60"></label>
-      <label>Type<select name="kind">${V.opts(['Venue', 'Puja', 'Other'], r.kind)}</select></label>
+      <label>Type<select name="kind">${V.opts(['Venue', 'Puja', 'Kriya', 'Other'], r.kind)}</select></label>
       <label>Standard rate (₹) *<input name="rate" type="number" min="0" value="${esc(r.rate)}"></label>
       <label>Advance required (₹)<input name="advance" type="number" min="0" value="${esc(r.advance)}"></label>
       <label>Bookings allowed per slot<input name="capacity" type="number" min="1" max="50" value="${esc(r.capacity || 1)}"></label>
       <label>Colour<select name="color">${COLORS.map((c, i) => `<option value="${c}" ${c === r.color ? 'selected' : ''} style="background:${c}">Colour ${i + 1}</option>`).join('')}</select></label></div>
       <label>Slots * <span class="muted">(one per line; optional special rate after “|”, e.g. “Evening | 6000”. A slot containing “Full” blocks all other slots that day.)</span>
         <textarea name="slots" rows="4">${esc(r.slots.map(s => s + (r.slotRates && r.slotRates[s] != null ? ' | ' + r.slotRates[s] : '')).join('\n'))}</textarea></label>
+      <label>Additional charges <span class="muted">(one per line: “Name | rate”, add “*” to tick it by default, e.g. “Sevadar | 700 *”)</span>
+        <textarea name="addons" rows="3">${esc((r.addons || []).map(a => a.name + ' | ' + (a.rate || 0) + (a.default ? ' *' : '')).join('\n'))}</textarea></label>
+      ${db().resources.some(o => o.id !== r.id && o.kind === 'Venue') ? `<div class="small"><b>Also occupies these venues</b> <span class="muted">(a booking of this item blocks them for the same day)</span>:<br>${db().resources.filter(o => o.id !== r.id && o.kind === 'Venue').map(o => `<label style="display:inline;font-weight:400;margin-right:14px"><input type="checkbox" data-uses="${o.id}" style="width:auto" ${(r.uses || []).includes(o.id) ? 'checked' : ''}> ${esc(o.name)}</label>`).join('')}</div>` : ''}
       <label>Notes / terms<input name="notes" value="${esc(r.notes || '')}"></label>
       <label style="font-weight:400"><input type="checkbox" name="active" style="width:auto" ${r.active ? 'checked' : ''}> Active (available for booking)</label>
       <div class="row" style="justify-content:flex-end"><button class="btn primary">Save</button></div></form>`);
@@ -301,7 +320,9 @@ const Bookings = (() => {
         if (lost.length) return toast(`Slot(s) ${[...new Set(lost.map(b => b.slot))].join(', ')} have future bookings – cannot remove.`, 'bad');
         if (!x.active && future.length && !(await ask('Deactivate', `${future.length} future booking(s) exist. They remain valid. Deactivate anyway?`))) return;
       }
-      Object.assign(r, { name: x.name, kind: x.kind, rate: round2(x.rate), advance: round2(x.advance), capacity: Math.max(1, Number(x.capacity) || 1), color: x.color, slots, slotRates, notes: x.notes, active: x.active });
+      const addons = []; for (const line of (x.addons || '').split('\n').map(s => s.trim()).filter(Boolean)) { const def = /\*\s*$/.test(line); const [n, rt] = line.replace(/\*\s*$/, '').split('|').map(s => s.trim()); if (n) addons.push({ name: n, rate: round2(Number(rt) || 0), default: def }); }
+      const uses = [...e.target.querySelectorAll('[data-uses]')].filter(c => c.checked).map(c => c.dataset.uses);
+      Object.assign(r, { addons, uses, name: x.name, kind: x.kind, rate: round2(x.rate), advance: round2(x.advance), capacity: Math.max(1, Number(x.capacity) || 1), color: x.color, slots, slotRates, notes: x.notes, active: x.active });
       if (isNew) { r.id = U.uid(); db().resources.push(r); }
       await Store.commit(isNew ? 'RESOURCE_ADD' : 'RESOURCE_EDIT', `${r.name} rate ${r.rate} adv ${r.advance}`); m.close(); toast('Saved', 'ok'); done();
     };

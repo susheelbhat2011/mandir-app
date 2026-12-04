@@ -89,7 +89,7 @@ const V = (() => {
   }
   function bookingFinance(b) {
     const paid = sum(db().donations.filter(d => d.bookingId === b.id && d.status !== 'void' && d.chequeStatus !== 'bounced'), d => d.amount);
-    const total = round2((Number(b.rate) || 0) - (Number(b.discount) || 0));
+    const total = round2((Number(b.rate) || 0) + sum(b.addons || [], a => Number(a.rate) || 0) - (Number(b.discount) || 0));
     return { paid, total, pending: Math.max(0, round2(total - paid)), advanceDue: Math.max(0, round2((Number(b.advance) || 0) - paid)) };
   }
 
@@ -719,9 +719,13 @@ const V = (() => {
         ${f('bookingPrefix', 'Booking number prefix', 'maxlength="10"')}</div></div>
       <div class="card"><h3>Lists</h3><div class="grid g4">${ta('donationPurposes', 'Donation purposes')}${ta('modes', 'Payment modes')}${ta('incomeCategories', 'Income categories')}${ta('expenseCategories', 'Expense categories')}</div></div>
       <div class="row" style="justify-content:flex-end"><button class="btn primary">Save settings</button></div></form>
-      <div class="card" style="margin-top:16px"><div class="card-head"><h3>Venues &amp; Pujas (for the booking calendar)</h3><div class="spacer"></div><button class="btn primary" id="rs-add">+ Add venue / puja</button></div><div id="rs-list"></div></div>`;
+      <div class="card" style="margin-top:16px"><div class="card-head"><h3>Venues &amp; Pujas (for the booking calendar)</h3><div class="spacer"></div>${db().bookings.length ? '' : '<button class="btn" id="rs-official">Load official rate list</button>'}<button class="btn primary" id="rs-add">+ Add venue / puja</button></div><div id="rs-list"></div></div>`;
     Bookings.resourceList($('#rs-list'));
     $('#rs-add').onclick = () => Bookings.editResource(null, () => settings(el));
+    $('#rs-official') && ($('#rs-official').onclick = async () => {
+      if (!(await ask('Official rate list', 'Replace all venues / pujas with the trust\'s rate list (Yagya Shala ₹4,000, Hall ₹6,000, Kitchen ₹4,000, 10th Day Kriya ₹4,000, 11th & 12th Day Kriya ₹6,000, Sevadar ₹700/day, Acharya ₹300)?', { okText: 'Replace' }))) return;
+      db().resources = Store.officialResources(); await Store.commit('RESOURCES_OFFICIAL', 'Loaded official rate list'); toast('Rate list loaded', 'ok'); settings(el);
+    });
     $$('[data-img]').forEach(inp => inp.onchange = async () => {
       const file = inp.files[0]; if (!file) return; if (file.size > 400000) return toast('Image too large – please use one under 400 KB.', 'bad');
       s[inp.dataset.img] = await U.readFileDataURL(file); await Store.commit('SETTINGS_IMAGE', inp.dataset.img); App.brand(); settings(el);

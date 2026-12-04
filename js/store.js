@@ -81,12 +81,12 @@ const Store = (() => {
         receiptPrefix: 'SGSMT', bookingPrefix: 'BK',
         note1: 'Please avoid making online donations via credit cards, as additional processing charges apply.',
         note2: 'This receipt is invalid in case of non-realization of Cheque/Money Instruments',
-        pan: '', exemption80G: '',
+        pan: 'ABDTS6017P', exemption80G: '',
         logo: null, qrPay: null, qrVisit: null,
         sessionMinutes: 15, backdateDays: 7,
         openingCash: 0, openingBank: 0, openingDate: '',
-        donationPurposes: ['Donation', 'General Donation', 'Construction Fund', 'Bhandara / Langar', 'Annadan', 'Gau Seva', 'Festival Seva', 'Puja / Venue Booking', 'Corpus Fund'],
-        incomeCategories: ['Donation (Bulk/Offline)', 'Daan Patra (Donation Box)', 'Puja Booking', 'Venue Booking', 'Rent', 'Bank Interest', 'Prasad Sale', 'Other Income'],
+        donationPurposes: ['Donation', 'General Donation', 'Construction Fund', 'Bhandara / Langar', 'Annadan', 'Gau Seva', 'Festival Seva', 'Puja / Venue Booking', 'Kriya / Venue Booking', 'Corpus Fund'],
+        incomeCategories: ['Donation (Bulk/Offline)', 'Daan Patra (Donation Box)', 'Puja Booking', 'Venue Booking', 'Rent', 'Bank Interest', 'Prasad Sale', 'Paytm / UPI Donations', 'Donation – Bank Transfer', 'Donation – Cheque', 'Other Income'],
         expenseCategories: ['Pujari Dakshina / Salary', 'Staff Salary', 'Electricity', 'Water', 'Puja Samagri', 'Flowers & Decoration', 'Prasad / Bhandara', 'Repairs & Maintenance', 'Construction', 'Festival Expenses', 'Printing & Stationery', 'Bank Charges', 'Audit & Legal', 'Security', 'Cleaning', 'Other Expense'],
         expenseBudgets: {},
         modes: ['Cash', 'UPI', 'Cheque', 'Bank Transfer (NEFT/RTGS/IMPS)', 'Demand Draft', 'Card'],
@@ -96,13 +96,7 @@ const Store = (() => {
       devotees: [],
       donations: [],
       transactions: [],
-      resources: [
-        { id: U.uid(), kind: 'Venue', name: 'Mandir Main Hall', rate: 11000, advance: 5000, slots: ['Full Day', 'Morning (6am–2pm)', 'Evening (3pm–11pm)'], slotRates: { 'Morning (6am–2pm)': 6100, 'Evening (3pm–11pm)': 6100 }, color: '#257de0', active: true, notes: 'Sample – edit rate in Settings › Venues & Pujas' },
-        { id: U.uid(), kind: 'Venue', name: 'Community / Bhandara Area', rate: 7100, advance: 3000, slots: ['Full Day', 'Morning (6am–2pm)', 'Evening (3pm–11pm)'], slotRates: { 'Morning (6am–2pm)': 4100, 'Evening (3pm–11pm)': 4100 }, color: '#f47230', active: true, notes: 'Sample' },
-        { id: U.uid(), kind: 'Puja', name: 'Rudrabhishek', rate: 5100, advance: 1100, slots: ['Morning', 'Evening'], slotRates: {}, color: '#00b894', active: true, notes: 'Sample' },
-        { id: U.uid(), kind: 'Puja', name: 'Satyanarayan Katha', rate: 3100, advance: 1100, slots: ['Morning', 'Evening'], slotRates: {}, color: '#6a4ce2', active: true, notes: 'Sample' },
-        { id: U.uid(), kind: 'Puja', name: 'Havan', rate: 2100, advance: 500, slots: ['Morning', 'Evening'], slotRates: {}, color: '#008a17', active: true, notes: 'Sample' },
-      ],
+      resources: officialResources(),
       bookings: [],
       blocks: [],
       statements: [],
@@ -163,10 +157,33 @@ const Store = (() => {
     return session;
   }
 
+  /** Official rate list of the trust (RATE_LIST_GSMT): "minimum applicable charges for using Mandir premises". */
+  function officialResources() {
+    const SEV = { name: 'Sevadar', rate: 700, default: true };
+    const yag = U.uid(), hall = U.uid(), kit = U.uid();
+    const note = 'Booking is confirmed only after the payment is received.';
+    return [
+      { id: yag, kind: 'Venue', name: 'Yagya Shala', rate: 4000, advance: 4000, slots: ['Full Day'], slotRates: {}, color: '#257de0', active: true, addons: [SEV], uses: [], notes: 'Per day. Facilities: available utensils, chairs, flooring. ' + note },
+      { id: hall, kind: 'Venue', name: 'Hall', rate: 6000, advance: 6000, slots: ['Full Day'], slotRates: {}, color: '#f47230', active: true, addons: [SEV], uses: [], notes: 'Per day. Facilities: chairs, flooring, serving table. ' + note },
+      { id: kit, kind: 'Venue', name: 'Kitchen', rate: 4000, advance: 4000, slots: ['Full Day'], slotRates: {}, color: '#00b894', active: true, addons: [SEV], uses: [], notes: 'Per day. Facilities: available utensils. ' + note },
+      { id: U.uid(), kind: 'Kriya', name: '10th Day Kriya', rate: 4000, advance: 4000, slots: ['Full Day'], slotRates: {}, color: '#6a4ce2', active: true, capacity: 1, uses: [],
+        addons: [SEV, { name: 'Acharya', rate: 300, default: false }, { name: 'Barber (on call – pay directly)', rate: 0, default: false }], notes: 'Includes Ganga Ghat, utensils, asans, chairs. ' + note },
+      { id: U.uid(), kind: 'Kriya', name: '11th Day Kriya', rate: 6000, advance: 6000, slots: ['Full Day'], slotRates: {}, color: '#008a17', active: true, uses: [yag, kit], addons: [SEV], notes: 'Includes Yagya Shala, kitchen, utensils, chairs (books the Yagya Shala and Kitchen for the day). ' + note },
+      { id: U.uid(), kind: 'Kriya', name: '12th Day Kriya', rate: 6000, advance: 6000, slots: ['Full Day'], slotRates: {}, color: '#f2a600', active: true, uses: [yag, kit], addons: [SEV], notes: 'Includes Yagya Shala, kitchen, utensils, chairs (books the Yagya Shala and Kitchen for the day). ' + note },
+    ];
+  }
+
   function migrate(db) {
     const f = freshDB();
     for (const k of Object.keys(f)) if (db[k] === undefined) db[k] = f[k];
     for (const k of Object.keys(f.settings)) if (db.settings[k] === undefined) db.settings[k] = f.settings[k];
+    const s = db.settings;
+    for (const c of ['Paytm / UPI Donations', 'Donation – Bank Transfer', 'Donation – Cheque']) if (!s.incomeCategories.includes(c)) s.incomeCategories.push(c);
+    if (!s.donationPurposes.includes('Kriya / Venue Booking')) s.donationPurposes.push('Kriya / Venue Booking');
+    if (!s.pan) s.pan = 'ABDTS6017P';
+    if (!s.payeeRules) s.payeeRules = {};
+    // replace the untouched sample venues with the trust's official rate list
+    if (db.resources.length && db.resources.every(r => /^Sample/.test(r.notes || '')) && !db.bookings.length) db.resources = officialResources();
   }
 
   function logout(silent) {
@@ -264,7 +281,7 @@ const Store = (() => {
 
   return {
     init, setup, login, logout, commit, addUser, resetPassword, changeOwnPassword, setUserActive, setUserRole,
-    nextNo, backupBlob, restoreBackup, checkPassword,
+    nextNo, backupBlob, restoreBackup, checkPassword, officialResources,
     get db() { return state.db; }, get session() { return session; },
   };
 })();
