@@ -1,0 +1,745 @@
+/* Screens (except bookings – see bookings.js). */
+'use strict';
+const V = (() => {
+  const { $, $$, esc, inr, fmtDate, today, fy, fyRange, sum, round2, toast, modal, ask, formData } = U;
+  const db = () => Store.db;
+  const S = () => Store.db.settings;
+  const can = (p) => App.can(p);
+  const opts = (arr, sel) => arr.map(x => `<option ${x === sel ? 'selected' : ''}>${esc(x)}</option>`).join('');
+  const userName = (username) => (db().users.find(u => u.username === username) || {}).name || username;
+
+  // ================= shared data helpers =================
+  const findDevotee = (mobile) => db().devotees.find(d => d.mobile === U.cleanMobile(mobile));
+  /** Create or update a devotee by mobile. Only non-empty incoming values overwrite. Returns devotee. */
+  function upsertDevotee(x, { overwrite = true } = {}) {
+    const mobile = U.cleanMobile(x.mobile);
+    let d = findDevotee(mobile); const changes = [];
+    if (!d) {
+      d = { id: U.uid(), mobile, name: x.name, email: x.email || '', address: x.address || '', pan: (x.pan || '').toUpperCase(), type: x.type || 'Devotee', memberNo: x.memberNo || '', dob: x.dob || '', notes: x.notes || '', createdAt: Date.now(), updatedAt: Date.now(), createdBy: Store.session.username };
+      db().devotees.push(d); changes.push('new');
+    } else if (overwrite) {
+      for (const k of ['name', 'email', 'address', 'pan', 'type', 'memberNo', 'dob', 'notes']) {
+        if (x[k] !== undefined && x[k] !== '' && x[k] !== d[k]) { changes.push(k); d[k] = k === 'pan' ? x[k].toUpperCase() : x[k]; }
+      }
+      if (changes.length) d.updatedAt = Date.now();
+    }
+    return { devotee: d, changes };
+  }
+  const activeDonations = () => db().donations.filter(d => d.status !== 'void' && d.chequeStatus !== 'bounced');
+  const realizedDonations = () => activeDonations().filter(d => d.chequeStatus !== 'pending');
+  const accountOf = (mode) => /^cash$/i.test(mode) ? 'Cash' : 'Bank';
+
+  /** Unified ledger entries (realized only). */
+  function ledger(from, to) {
+    const e = [];
+    for (const d of realizedDonations()) {
+      if ((from && d.date < from) || (to && d.date > to)) continue;
+      e.push({ date: d.date, type: 'income', category: 'Donation – ' + (d.purpose || 'Donation'), description: `${d.receiptNo} · ${d.name}`, amount: d.amount, account: accountOf(d.mode), mode: d.mode, ref: d.chequeNo || d.upiRef || '', src: 'receipt', id: d.id, ts: d.createdAt });
+    }
+    for (const t of db().transactions) {
+      if (t.status === 'void') continue;
+      if ((from && t.date < from) || (to && t.date > to)) continue;
+      e.push({ date: t.date, type: t.type, category: t.category, description: t.description + (t.party ? ' · ' + t.party : ''), amount: t.amount, account: accountOf(t.mode), mode: t.mode, ref: t.reference || '', src: t.source === 'import' ? 'import' : 'manual', id: t.id, ts: t.createdAt });
+    }
+    return e.sort((a, b) => a.date.localeCompare(b.date) || (a.ts || 0) - (b.ts || 0));
+  }
+  function balances(upto) {
+    const s = S(); let cash = Number(s.openingCash) || 0, bank = Number(s.openingBank) || 0;
+    for (const e of ledger(s.openingDate || null, upto)) { const sign = e.type === 'income' ? 1 : -1; if (e.account === 'Cash') cash += sign * e.amount; else bank += sign * e.amount; }
+    return { cash: round2(cash), bank: round2(bank) };
+  }
+  function bookingFinance(b) {
+    const paid = sum(db().donations.filter(d => d.bookingId === b.id && d.status !== 'void' && d.chequeStatus !== 'bounced'), d => d.amount);
+    const total = round2((Number(b.rate) || 0) - (Number(b.discount) || 0));
+    return { paid, total, pending: Math.max(0, round2(total - paid)), advanceDue: Math.max(0, round2((Number(b.advance) || 0) - paid)) };
+  }
+
+  function periodPicker(id, preset = 'fy') {
+    return `<select id="${id}-preset">
+      <option value="today">Today</option><option value="month">This month</option><option value="lastmonth">Last month</option>
+      <option value="fy" selected>This financial year</option><option value="lastfy">Last financial year</option><option value="all">All time</option><option value="custom">Custom…</option></select>
+      <input type="date" id="${id}-from"> <input type="date" id="${id}-to">`;
+  }
+  function wirePeriod(id, onChange) {
+    const p = $('#' + id + '-preset'), f = $('#' + id + '-from'), t = $('#' + id + '-to');
+    const set = (fire) => {
+      const td = today(), d = U.parseISO(td);
+      const v = p.value;
+      if (v === 'today') { f.value = td; t.value = td; }
+      if (v === 'month') { f.value = td.slice(0, 8) + '01'; t.value = td; }
+      if (v === 'lastmonth') { const a = new Date(d.getFullYear(), d.getMonth() - 1, 1), b = new Date(d.getFullYear(), d.getMonth(), 0); f.value = U.toISO(a); t.value = U.toISO(b); }
+      if (v === 'fy') { [f.value, t.value] = fyRange(fy(td)); }
+      if (v === 'lastfy') { const y = Number(fy(td).slice(0, 4)) - 1; [f.value, t.value] = fyRange(y + '-' + String((y + 1) % 100).padStart(2, '0')); }
+      if (v === 'all') { f.value = ''; t.value = ''; }
+      f.disabled = t.disabled = v !== 'custom';
+      if (fire !== false) onChange();
+    };
+    p.onchange = () => set(); f.onchange = t.onchange = onChange; set(false);
+    return () => ({ from: f.value || null, to: t.value || null });
+  }
+
+  // ================= DASHBOARD =================
+  function dashboard(el) {
+    const td = today(), curFy = fy(td), [fyFrom, fyTo] = fyRange(curFy), monthFrom = td.slice(0, 8) + '01';
+    const act = activeDonations();
+    const todayD = act.filter(d => d.date === td), monthD = act.filter(d => d.date >= monthFrom && d.date <= td), fyD = act.filter(d => d.date >= fyFrom && d.date <= fyTo);
+    const fyL = ledger(fyFrom, fyTo);
+    const fyInc = sum(fyL.filter(e => e.type === 'income'), e => e.amount), fyExp = sum(fyL.filter(e => e.type === 'expense'), e => e.amount);
+    const bal = balances(td);
+    const pendCheques = db().donations.filter(d => d.status !== 'void' && d.chequeStatus === 'pending');
+    const upcoming = db().bookings.filter(b => b.status !== 'cancelled' && b.date >= td && b.date <= U.addDays(td, 30));
+    const dues = db().bookings.filter(b => b.status !== 'cancelled').map(b => ({ b, f: bookingFinance(b) })).filter(x => x.f.pending > 0);
+    const newDev = db().devotees.filter(d => U.toISO(new Date(d.createdAt)) >= monthFrom).length;
+    const lastB = db().lastBackupAt; const daysSinceBackup = lastB ? Math.floor((Date.now() - lastB) / 864e5) : null;
+
+    const kpi = (label, value, sub, cls = '') => `<div class="kpi ${cls}"><div class="label">${esc(label)}</div><div class="value">${value}</div><div class="sub">${sub}</div></div>`;
+    el.innerHTML = `
+      <div class="card-head"><h2>Dashboard</h2><span class="muted">FY ${esc(curFy)} · ${esc(fmtDate(td))}</span><div class="spacer"></div>
+        ${can('donate') ? '<a class="btn primary" href="#/donate">+ New Donation</a>' : ''}
+        <a class="btn" href="#/calendar">Booking Calendar</a></div>
+      ${daysSinceBackup === null || daysSinceBackup >= 7 ? `<div class="warnbox">💾 ${daysSinceBackup === null ? 'No backup has been taken yet.' : `Last backup was ${daysSinceBackup} days ago.`} Data is stored only in this browser – <a href="#/backup">download a backup now</a> and keep it on a pen-drive / Google Drive.</div>` : ''}
+      <div class="kpis">
+        ${kpi("Today's Collection", inr(sum(todayD, d => d.amount)), `${todayD.length} receipt(s)`)}
+        ${kpi('This Month', inr(sum(monthD, d => d.amount)), `${monthD.length} receipt(s)`)}
+        ${kpi('Donations – FY ' + curFy, inr(sum(fyD, d => d.amount)), `${fyD.length} receipts · ${new Set(fyD.map(d => d.mobile)).size} donors`)}
+        ${kpi('Total Income (FY)', inr(fyInc), 'Realised donations + other income', 'good')}
+        ${kpi('Total Expenses (FY)', inr(fyExp), `${fyL.filter(e => e.type === 'expense').length} entries`, 'alert')}
+        ${kpi('Surplus / (Deficit) FY', inr(fyInc - fyExp), fyInc - fyExp >= 0 ? 'Income exceeds expenses' : 'Expenses exceed income', fyInc - fyExp >= 0 ? 'good' : 'alert')}
+        ${kpi('Cash in Hand', inr(bal.cash), 'Opening balance + cash entries')}
+        ${kpi('Bank Balance', inr(bal.bank), 'Excludes uncleared cheques')}
+        ${kpi('Pending Cheques', inr(sum(pendCheques, d => d.amount)), `${pendCheques.length} awaiting clearance`, pendCheques.length ? 'alert' : '')}
+        ${kpi('Members / Devotees', db().devotees.length.toLocaleString('en-IN'), `${newDev} new this month`)}
+        ${kpi('Bookings – next 30 days', upcoming.length, `${upcoming.filter(b => b.date === td).length} today`)}
+        ${kpi('Booking Dues Pending', inr(sum(dues, x => x.f.pending)), `${dues.length} booking(s) with balance`, dues.length ? 'alert' : '')}
+      </div>
+      <div class="grid g2">
+        <div class="card"><h3>Income vs Expenses – FY ${esc(curFy)}</h3><div class="chart" id="ch-month"></div></div>
+        <div class="card"><h3>Donations by Purpose (FY)</h3><div id="ch-purpose"></div><h3 style="margin-top:16px">Donations by Mode (FY)</h3><div id="ch-mode"></div></div>
+      </div>
+      <div class="grid g2">
+        <div class="card"><div class="card-head"><h3>Recent Receipts</h3><div class="spacer"></div><a href="#/receipts">All receipts →</a></div>
+          <div class="table-wrap"><table><thead><tr><th>Receipt</th><th>Date</th><th>Name</th><th>Mode</th><th class="num">Amount</th></tr></thead><tbody>
+          ${db().donations.slice(-8).reverse().map(d => `<tr class="${d.status === 'void' ? 'void' : ''}"><td>${esc(d.receiptNo)}</td><td class="nowrap">${esc(fmtDate(d.date))}</td><td>${esc(d.name)}</td><td>${esc(d.mode)}</td><td class="num">${inr(d.amount)}</td></tr>`).join('') || '<tr><td colspan="5" class="muted">No receipts yet.</td></tr>'}
+          </tbody></table></div></div>
+        <div class="card"><div class="card-head"><h3>Upcoming Bookings</h3><div class="spacer"></div><a href="#/bookings">All bookings →</a></div>
+          <div class="table-wrap"><table><thead><tr><th>Date</th><th>Venue / Puja</th><th>Devotee</th><th class="num">Pending</th></tr></thead><tbody>
+          ${upcoming.sort((a, b) => a.date.localeCompare(b.date)).slice(0, 8).map(b => { const r = db().resources.find(x => x.id === b.resourceId) || {}; const f = bookingFinance(b); return `<tr><td class="nowrap">${esc(fmtDate(b.date))}</td><td>${esc(r.name)}<br><span class="small muted">${esc(b.slot)}</span></td><td>${esc(b.name)}<br><span class="small muted">${esc(b.mobile)}</span></td><td class="num">${f.pending ? `<span class="badge bad">${inr(f.pending)}</span>` : '<span class="badge ok">Paid</span>'}</td></tr>`; }).join('') || '<tr><td colspan="4" class="muted">No upcoming bookings.</td></tr>'}
+          </tbody></table></div></div>
+      </div>`;
+    // monthly chart (Apr..Mar)
+    const labels = [], inc = [], exp = []; const y0 = Number(curFy.slice(0, 4));
+    for (let i = 0; i < 12; i++) {
+      const m = (3 + i) % 12, y = y0 + (3 + i >= 12 ? 1 : 0), key = y + '-' + String(m + 1).padStart(2, '0');
+      labels.push(U.MONTHS[m]);
+      inc.push(sum(fyL.filter(e => e.type === 'income' && e.date.startsWith(key)), e => e.amount));
+      exp.push(sum(fyL.filter(e => e.type === 'expense' && e.date.startsWith(key)), e => e.amount));
+    }
+    Charts.groupedBars($('#ch-month'), labels, [{ name: 'Income', color: '#257de0', values: inc }, { name: 'Expenses', color: '#f47230', values: exp }]);
+    const group = (arr, k) => Object.entries(arr.reduce((a, d) => { a[d[k]] = (a[d[k]] || 0) + d.amount; return a; }, {})).map(([label, value]) => ({ label, value }));
+    Charts.hbars($('#ch-purpose'), group(fyD, 'purpose'), { color: '#257de0' });
+    Charts.hbars($('#ch-mode'), group(fyD, 'mode'), { color: '#00b894' });
+  }
+
+  // ================= NEW DONATION =================
+  function donate(el, params = {}) {
+    if (!can('donate')) return denied(el);
+    const s = S(); const td = today();
+    const booking = params.booking ? db().bookings.find(b => b.id === params.booking) : null;
+    const pre = booking ? { mobile: booking.mobile, name: booking.name, email: booking.email, address: booking.address, purpose: s.donationPurposes.includes('Puja / Venue Booking') ? 'Puja / Venue Booking' : s.donationPurposes[0], amount: bookingFinance(booking).advanceDue || bookingFinance(booking).pending } : {};
+    const res = booking && db().resources.find(r => r.id === booking.resourceId);
+    el.innerHTML = `<h2>${booking ? 'Booking Payment' : 'New Donation'}</h2>
+      ${booking ? `<div class="warnbox">Payment for booking <b>${esc(booking.bookingNo)}</b> – ${esc(res && res.name)} on ${esc(fmtDate(booking.date))} (${esc(booking.slot)}). Balance due: <b>${inr(bookingFinance(booking).pending)}</b></div>` : ''}
+      <form id="don-form" class="card" autocomplete="off" novalidate>
+        <div class="grid g3">
+          <label>Mobile number *<input name="mobile" id="f-mobile" inputmode="numeric" maxlength="14" placeholder="10-digit mobile" required value="${esc(pre.mobile || '')}"></label>
+          <label>Date *<input type="date" name="date" value="${td}" max="${td}" min="${U.addDays(td, -(can('backdate') ? 3650 : Number(s.backdateDays) || 0))}" required></label>
+          <label>On account of *<select name="purpose">${opts(s.donationPurposes, pre.purpose || s.donationPurposes[0])}</select></label>
+        </div>
+        <div class="lookup-status" id="lookup-status"></div>
+        <div class="grid g2">
+          <label>Received from (Mr./Ms.) *<input name="name" required maxlength="100" value="${esc(pre.name || '')}"></label>
+          <label>Email<input name="email" type="email" maxlength="100" value="${esc(pre.email || '')}"></label>
+        </div>
+        <label>Address<input name="address" maxlength="250" value="${esc(pre.address || '')}"></label>
+        <div class="grid g3">
+          <label>Amount (₹) *<input name="amount" id="f-amount" type="number" min="1" step="0.01" required value="${pre.amount || ''}"></label>
+          <label>Mode of payment *<select name="mode" id="f-mode">${opts(s.modes, 'Cash')}</select></label>
+          <label>PAN (for 80G, optional)<input name="pan" maxlength="10" style="text-transform:uppercase"></label>
+        </div>
+        <div class="amount-words" id="amount-words"></div>
+        <div class="grid g3 hidden" id="cheque-fields">
+          <label>Cheque / DD No. *<input name="chequeNo" inputmode="numeric" maxlength="10"></label>
+          <label>Cheque date *<input name="chequeDate" type="date"></label>
+          <label>Drawn on (Bank & Branch) *<input name="bankDrawn" maxlength="80"></label>
+        </div>
+        <div class="grid g3 hidden" id="ref-fields">
+          <label>UPI / UTR / Transaction ref. *<input name="upiRef" maxlength="40"></label>
+        </div>
+        <label>Remarks (printed after purpose)<input name="remarks" maxlength="120" placeholder="e.g. In memory of …"></label>
+        <div id="don-warn"></div>
+        <div class="row" style="justify-content:flex-end"><button type="reset" class="btn">Clear</button><button class="btn primary" type="submit" id="don-save">Save &amp; Generate Receipt</button></div>
+      </form>`;
+    const f = $('#don-form'), mob = $('#f-mobile'), amt = $('#f-amount'), mode = $('#f-mode');
+    const lookup = () => {
+      const m = U.cleanMobile(mob.value); const st = $('#lookup-status');
+      if (m.length < 10) { st.innerHTML = ''; return; }
+      if (!U.isMobile(m)) { st.innerHTML = '<span class="error">Enter a valid 10-digit Indian mobile number.</span>'; return; }
+      const d = findDevotee(m);
+      if (d) {
+        f.name.value = d.name; f.email.value = d.email || ''; f.address.value = d.address || ''; f.pan.value = d.pan || '';
+        const cnt = db().donations.filter(x => x.mobile === m && x.status !== 'void');
+        st.innerHTML = `<span class="badge ok">✔ ${esc(d.type || 'Devotee')} found</span> ${esc(d.name)}${d.memberNo ? ' · Member No. ' + esc(d.memberNo) : ''} · ${cnt.length} earlier donation(s) totalling ${inr(sum(cnt, x => x.amount))}. Details filled – edit if they have changed.`;
+      } else st.innerHTML = '<span class="badge info">New devotee</span> Not in the database – details will be saved automatically.';
+    };
+    mob.addEventListener('input', () => { mob.value = mob.value.replace(/[^\d+ ]/g, ''); if (U.cleanMobile(mob.value).length >= 10) lookup(); else $('#lookup-status').innerHTML = ''; });
+    mob.addEventListener('blur', lookup);
+    const words = () => { $('#amount-words').textContent = U.amountInWords(amt.value); checkWarn(); };
+    const modeUI = () => {
+      const m = mode.value; $('#cheque-fields').classList.toggle('hidden', !/cheque|draft/i.test(m));
+      $('#ref-fields').classList.toggle('hidden', !/upi|transfer|neft|card/i.test(m)); checkWarn();
+    };
+    const checkWarn = () => {
+      const a = Number(amt.value) || 0, m = mode.value; const w = [];
+      if (/^cash$/i.test(m) && a >= 200000) w.push('<b>Cash of ₹2,00,000 or more cannot be accepted</b> (Income-tax Act Sec. 269ST). Ask for cheque / bank transfer.');
+      else if (/^cash$/i.test(m) && a > 2000) w.push('Cash donations above ₹2,000 are not eligible for 80G tax deduction for the donor.');
+      if (/card/i.test(m)) w.push(esc(s.note1));
+      if (a > 500000) w.push('Large amount – please double-check the figure before saving.');
+      $('#don-warn').innerHTML = w.length ? `<div class="warnbox">${w.join('<br>')}</div>` : '';
+    };
+    amt.oninput = words; mode.onchange = modeUI; modeUI(); words();
+    if (pre.mobile) lookup();
+    f.addEventListener('reset', () => setTimeout(() => { $('#lookup-status').innerHTML = ''; modeUI(); words(); }, 0));
+    f.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const btn = $('#don-save'); if (btn.disabled) return;
+      const x = formData(f);
+      const err = validateDonation(x);
+      if (err) return toast(err, 'bad');
+      x.mobile = U.cleanMobile(x.mobile); x.name = U.titleCase(x.name); x.amount = round2(x.amount); x.pan = (x.pan || '').toUpperCase();
+      const dup = db().donations.find(d => d.status !== 'void' && d.mobile === x.mobile && d.amount === x.amount && d.date === x.date);
+      if (dup && !(await ask('Possible duplicate', `Receipt <b>${esc(dup.receiptNo)}</b> for ${inr(dup.amount)} was already issued to ${esc(dup.name)} on this date. Issue another receipt?`, { okText: 'Yes, issue another' }))) return;
+      if (x.amount >= 100000 && !(await ask('Confirm amount', `Please confirm the amount: <b>${inr(x.amount)}</b><br>(${esc(U.amountInWords(x.amount))})`, { okText: 'Amount is correct' }))) return;
+      btn.disabled = true;
+      try {
+        const { devotee, changes } = upsertDevotee(x);
+        const d = {
+          id: U.uid(), receiptNo: Store.nextNo('R', x.date), fy: fy(x.date), date: x.date, devoteeId: devotee.id,
+          mobile: x.mobile, name: x.name, address: x.address, email: x.email, pan: x.pan, amount: x.amount, amountWords: U.amountInWords(x.amount),
+          mode: x.mode, chequeNo: /cheque|draft/i.test(x.mode) ? x.chequeNo : '', chequeDate: /cheque|draft/i.test(x.mode) ? x.chequeDate : '',
+          bankDrawn: /cheque|draft/i.test(x.mode) ? x.bankDrawn : '', upiRef: /upi|transfer|neft|card/i.test(x.mode) ? x.upiRef : '',
+          purpose: x.purpose, remarks: x.remarks, status: 'active', chequeStatus: /cheque|draft/i.test(x.mode) ? 'pending' : null,
+          bookingId: booking ? booking.id : null, createdBy: Store.session.username, createdByName: Store.session.name, createdAt: Date.now(), printCount: 0,
+        };
+        db().donations.push(d);
+        await Store.commit('RECEIPT_ISSUE', `${d.receiptNo} ${d.name} ${inr(d.amount)} ${d.mode}${changes.length && changes[0] !== 'new' ? ' · devotee updated: ' + changes.join(',') : changes[0] === 'new' ? ' · new devotee' : ''}`);
+        toast('Receipt ' + d.receiptNo + ' saved', 'ok');
+        if (booking) { location.hash = '#/bookings'; setTimeout(() => showReceipt(d, { fresh: true }), 80); }
+        else { donate(el); showReceipt(d, { fresh: true }); }
+      } catch (e2) { btn.disabled = false; toast(e2.message, 'bad'); }
+    });
+  }
+  function validateDonation(x) {
+    const td = today();
+    if (!U.isMobile(x.mobile)) return 'Enter a valid 10-digit mobile number.';
+    if (!x.name || x.name.length < 2) return 'Enter the donor name.';
+    if (!U.isEmail(x.email)) return 'Email address looks wrong.';
+    if (x.pan && !U.isPAN(x.pan)) return 'PAN should look like ABCDE1234F.';
+    if (!x.date || x.date > td) return 'Date cannot be in the future.';
+    const minD = U.addDays(td, -(can('backdate') ? 3650 : Number(S().backdateDays) || 0));
+    if (x.date < minD) return 'You are not allowed to issue receipts this far back-dated. Ask an accountant/admin.';
+    const a = Number(x.amount);
+    if (!(a > 0) || !isFinite(a)) return 'Enter a valid amount.';
+    if (a > 100000000) return 'Amount is too large.';
+    if (/^cash$/i.test(x.mode) && a >= 200000) return 'Cash of ₹2,00,000 or more cannot be accepted (Sec. 269ST).';
+    if (/cheque|draft/i.test(x.mode)) {
+      if (!/^\d{6}$/.test(x.chequeNo || '')) return 'Cheque/DD number must be 6 digits.';
+      if (!x.chequeDate) return 'Enter the cheque date.';
+      if (x.chequeDate < U.addDays(td, -90)) return 'Cheque is older than 3 months (stale) – cannot accept.';
+      if (x.chequeDate > U.addDays(td, 90)) return 'Cheque date is too far in the future.';
+      if (!x.bankDrawn) return 'Enter the bank the cheque is drawn on.';
+      const dupCh = db().donations.find(d => d.status !== 'void' && d.chequeNo === x.chequeNo && (d.bankDrawn || '').toLowerCase() === x.bankDrawn.toLowerCase());
+      if (dupCh) return `Cheque ${x.chequeNo} of ${x.bankDrawn} is already recorded on receipt ${dupCh.receiptNo}.`;
+    }
+    if (/upi|transfer|neft|card/i.test(x.mode)) {
+      if (!x.upiRef || x.upiRef.length < 4) return 'Enter the UPI / UTR / transaction reference number.';
+      const dupRef = db().donations.find(d => d.status !== 'void' && d.upiRef && d.upiRef.toLowerCase() === x.upiRef.toLowerCase());
+      if (dupRef) return `This transaction reference is already used on receipt ${dupRef.receiptNo}.`;
+    }
+    return null;
+  }
+
+  function showReceipt(d, { fresh = false } = {}) {
+    const m = modal(`<div class="card-head"><h3>Receipt ${esc(d.receiptNo)}</h3>${d.status === 'void' ? '<span class="badge bad">CANCELLED</span>' : ''}</div>
+      <div class="receipt-preview"><div id="rp">${Receipt.html(d, { duplicate: !fresh && d.printCount > 0 })}</div></div>
+      <div class="row" style="justify-content:flex-end;margin-top:12px">
+        <button class="btn" id="r-wa">WhatsApp</button><button class="btn" id="r-mail">Email</button>
+        <button class="btn primary" id="r-print">🖨 Print${!fresh && d.printCount > 0 ? ' duplicate' : ''}</button></div>
+      <p class="small muted">Tip: to save as PDF, choose “Save as PDF” in the print dialog. Paper: A5 landscape (or A4).</p>`, { wide: true });
+    const fit = () => { const box = $('.receipt-preview'); const r = $('#rp .receipt'); if (!box || !r) return; const sc = Math.min(1, (box.clientWidth - 20) / r.offsetWidth); r.style.transform = `scale(${sc})`; $('#rp').style.height = (r.offsetHeight * sc) + 'px'; };
+    setTimeout(fit, 30);
+    $('#r-wa').onclick = () => Receipt.whatsapp(d);
+    $('#r-mail').onclick = () => Receipt.email(d);
+    $('#r-print').onclick = async () => {
+      const dupPrint = d.printCount > 0;
+      Receipt.print([d], { duplicate: dupPrint });
+      d.printCount = (d.printCount || 0) + 1;
+      await Store.commit(dupPrint ? 'RECEIPT_REPRINT' : 'RECEIPT_PRINT', d.receiptNo);
+    };
+    return m;
+  }
+
+  // ================= RECEIPTS =================
+  function receipts(el) {
+    const s = S();
+    el.innerHTML = `<div class="card-head"><h2>Receipts</h2><div class="spacer"></div><button class="btn" id="rc-export">Export CSV</button></div>
+      <div class="card"><div class="toolbar">
+        <input id="rc-q" placeholder="Search name / mobile / receipt no. / cheque">
+        ${periodPicker('rc')}
+        <select id="rc-mode"><option value="">All modes</option>${opts(s.modes)}</select>
+        <select id="rc-purpose"><option value="">All purposes</option>${opts(s.donationPurposes)}</select>
+        <select id="rc-status"><option value="">All status</option><option value="active">Active</option><option value="void">Cancelled</option><option value="pending">Cheque pending</option><option value="bounced">Cheque bounced</option></select>
+      </div><div id="rc-sum" class="muted small"></div><div class="table-wrap" style="max-height:65vh"><table><thead><tr>
+        <th>Receipt No.</th><th>Date</th><th>Name / Mobile</th><th>Purpose</th><th>Mode</th><th class="num">Amount</th><th>Status</th><th></th></tr></thead><tbody id="rc-body"></tbody></table></div></div>`;
+    let rows = [];
+    const render = () => {
+      const q = $('#rc-q').value.trim().toLowerCase(), { from, to } = per(), mode = $('#rc-mode').value, pur = $('#rc-purpose').value, st = $('#rc-status').value;
+      rows = db().donations.filter(d => (!from || d.date >= from) && (!to || d.date <= to) && (!mode || d.mode === mode) && (!pur || d.purpose === pur)
+        && (!st || (st === 'active' ? d.status !== 'void' : st === 'void' ? d.status === 'void' : d.chequeStatus === st && d.status !== 'void'))
+        && (!q || [d.receiptNo, d.name, d.mobile, d.chequeNo, d.upiRef, d.email].some(v => String(v || '').toLowerCase().includes(q))));
+      rows.sort((a, b) => b.createdAt - a.createdAt);
+      const act = rows.filter(d => d.status !== 'void' && d.chequeStatus !== 'bounced');
+      $('#rc-sum').textContent = `${rows.length} receipt(s) · valid total ${inr(sum(act, d => d.amount))}`;
+      $('#rc-body').innerHTML = rows.slice(0, 1000).map(d => `<tr class="${d.status === 'void' ? 'void' : ''}">
+        <td class="nowrap"><a href="#" data-view="${d.id}">${esc(d.receiptNo)}</a></td><td class="nowrap">${esc(fmtDate(d.date))}</td>
+        <td>${esc(d.name)}<br><span class="small muted">${esc(d.mobile)}</span></td><td>${esc(d.purpose)}</td>
+        <td>${esc(d.mode)}${d.chequeNo ? '<br><span class="small muted">#' + esc(d.chequeNo) + '</span>' : ''}</td><td class="num">${inr(d.amount, 2)}</td>
+        <td>${d.status === 'void' ? `<span class="badge bad" title="${esc(d.voidReason)}">Cancelled</span>` : d.chequeStatus === 'pending' ? '<span class="badge warn">Cheque pending</span>' : d.chequeStatus === 'bounced' ? '<span class="badge bad">Bounced</span>' : d.chequeStatus === 'realized' ? '<span class="badge ok">Realised</span>' : '<span class="badge ok">Valid</span>'}</td>
+        <td class="nowrap">${d.status !== 'void' && d.chequeStatus === 'pending' && can('void') ? `<button class="btn sm" data-clear="${d.id}">Cleared</button> <button class="btn sm danger" data-bounce="${d.id}">Bounced</button> ` : ''}
+          ${d.status !== 'void' && can('void') ? `<button class="btn sm danger" data-void="${d.id}">Cancel</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="8" class="muted">No receipts match.</td></tr>';
+    };
+    const per = wirePeriod('rc', render); render();
+    ['rc-q', 'rc-mode', 'rc-purpose', 'rc-status'].forEach(id => $('#' + id).addEventListener('input', U.debounce(render, 150)));
+    $('#rc-body').onclick = async (e) => {
+      const t = e.target, get = (id) => db().donations.find(d => d.id === id);
+      if (t.dataset.view) { e.preventDefault(); showReceipt(get(t.dataset.view)); }
+      if (t.dataset.void) {
+        const d = get(t.dataset.void);
+        const reason = await ask('Cancel receipt ' + d.receiptNo, `This will mark the receipt as <b>CANCELLED</b> (it is never deleted – the number stays in the book for audit). Amount ${inr(d.amount)} from ${esc(d.name)}.`, { input: 'Reason for cancellation', okText: 'Cancel receipt', danger: true });
+        if (!reason) return;
+        d.status = 'void'; d.voidReason = reason; d.voidBy = Store.session.username; d.voidAt = Date.now();
+        await Store.commit('RECEIPT_CANCEL', `${d.receiptNo} – ${reason}`); toast('Receipt cancelled'); render();
+      }
+      if (t.dataset.clear) { const d = get(t.dataset.clear); const dt = prompt('Date the cheque was credited in bank (DD-MM-YYYY):', fmtDate(today())); if (dt === null) return; const iso = U.parseAnyDate(dt); if (!iso) return toast('Invalid date', 'bad'); d.chequeStatus = 'realized'; d.realizedOn = iso; await Store.commit('CHEQUE_REALIZED', `${d.receiptNo} on ${iso}`); render(); }
+      if (t.dataset.bounce) {
+        const d = get(t.dataset.bounce);
+        const reason = await ask('Cheque dishonoured', `Mark cheque ${esc(d.chequeNo)} on receipt ${esc(d.receiptNo)} as bounced? The receipt becomes invalid and is removed from income.`, { input: 'Bank remark / reason', okText: 'Mark bounced', danger: true });
+        if (!reason) return; d.chequeStatus = 'bounced'; d.bounceReason = reason; await Store.commit('CHEQUE_BOUNCED', `${d.receiptNo} – ${reason}`); render();
+      }
+    };
+    $('#rc-export').onclick = () => {
+      U.download(`receipts_${today()}.csv`, U.toCSV([['Receipt No', 'Date', 'Name', 'Mobile', 'Email', 'Address', 'PAN', 'Purpose', 'Remarks', 'Amount', 'Mode', 'Cheque/DD No', 'Cheque Date', 'Drawn On', 'UPI/UTR Ref', 'Status', 'Cheque Status', 'Cancel Reason', 'Issued By', 'Issued At'],
+        ...rows.map(d => [d.receiptNo, fmtDate(d.date), d.name, d.mobile, d.email, d.address, d.pan, d.purpose, d.remarks, d.amount, d.mode, d.chequeNo, fmtDate(d.chequeDate), d.bankDrawn, d.upiRef, d.status, d.chequeStatus || '', d.voidReason || '', d.createdBy, U.fmtDT(d.createdAt)])]));
+    };
+  }
+
+  // ================= DEVOTEES =================
+  function devotees(el) {
+    el.innerHTML = `<div class="card-head"><h2>Members / Devotees</h2><div class="spacer"></div>
+      ${can('devotees') ? '<button class="btn primary" id="dv-add">+ Add</button>' : ''}<button class="btn" id="dv-export">Export CSV</button></div>
+      <div class="card"><div class="toolbar"><input id="dv-q" placeholder="Search name / mobile / email / member no." style="flex:1">
+        <select id="dv-type"><option value="">All</option><option>Member</option><option>Devotee</option><option>Life Member</option><option>Trustee</option></select></div>
+        <div id="dv-sum" class="small muted"></div>
+        <div class="table-wrap" style="max-height:65vh"><table><thead><tr><th>Name</th><th>Mobile</th><th>Email</th><th>Type</th><th class="num">Donations</th><th>Last</th><th></th></tr></thead><tbody id="dv-body"></tbody></table></div></div>`;
+    let rows = [];
+    const stats = {};
+    for (const d of activeDonations()) { const s = stats[d.mobile] || (stats[d.mobile] = { n: 0, t: 0, last: '' }); s.n++; s.t += d.amount; if (d.date > s.last) s.last = d.date; }
+    const render = () => {
+      const q = $('#dv-q').value.trim().toLowerCase(), ty = $('#dv-type').value;
+      rows = db().devotees.filter(d => (!ty || d.type === ty) && (!q || [d.name, d.mobile, d.email, d.memberNo, d.address].some(v => String(v || '').toLowerCase().includes(q)))).sort((a, b) => a.name.localeCompare(b.name));
+      $('#dv-sum').textContent = `${rows.length} of ${db().devotees.length}`;
+      $('#dv-body').innerHTML = rows.slice(0, 1000).map(d => { const st = stats[d.mobile] || { n: 0, t: 0, last: '' }; return `<tr>
+        <td><a href="#" data-hist="${d.id}">${esc(d.name)}</a>${d.memberNo ? '<br><span class="small muted">No. ' + esc(d.memberNo) + '</span>' : ''}</td><td>${esc(d.mobile)}</td><td>${esc(d.email)}</td>
+        <td><span class="badge ${d.type === 'Devotee' ? '' : 'info'}">${esc(d.type || 'Devotee')}</span></td><td class="num">${inr(st.t)}<br><span class="small muted">${st.n} receipt(s)</span></td><td class="nowrap">${esc(fmtDate(st.last))}</td>
+        <td class="nowrap">${can('devotees') ? `<button class="btn sm" data-edit="${d.id}">Edit</button>` : ''} ${can('donate') ? `<a class="btn sm" href="#/donate?mobile=${d.mobile}">Donate</a>` : ''}</td></tr>`; }).join('') || '<tr><td colspan="7" class="muted">No records.</td></tr>';
+    };
+    $('#dv-q').oninput = U.debounce(render, 150); $('#dv-type').onchange = render; render();
+    $('#dv-add') && ($('#dv-add').onclick = () => editDevotee(null, render));
+    $('#dv-body').onclick = (e) => {
+      const t = e.target; if (t.dataset.edit) editDevotee(db().devotees.find(d => d.id === t.dataset.edit), render);
+      if (t.dataset.hist) { e.preventDefault(); history(db().devotees.find(d => d.id === t.dataset.hist)); }
+    };
+    $('#dv-export').onclick = () => U.download(`devotees_${today()}.csv`, U.toCSV([['Name', 'Mobile', 'Email', 'Address', 'Type', 'Member No', 'PAN', 'Date of Birth', 'Notes', 'Total Donated', 'Receipts', 'Last Donation'],
+      ...rows.map(d => { const st = stats[d.mobile] || { n: 0, t: 0, last: '' }; return [d.name, d.mobile, d.email, d.address, d.type, d.memberNo, d.pan, fmtDate(d.dob), d.notes, st.t, st.n, fmtDate(st.last)]; })]));
+  }
+  function editDevotee(d, done) {
+    const isNew = !d; d = d || { type: 'Devotee' };
+    const m = modal(`<h3>${isNew ? 'Add' : 'Edit'} Member / Devotee</h3><form id="dv-form" novalidate>
+      <div class="grid g2"><label>Mobile *<input name="mobile" value="${esc(d.mobile || '')}" ${isNew ? '' : 'readonly title="Mobile is the unique ID and cannot be changed"'} inputmode="numeric" maxlength="14"></label>
+      <label>Name *<input name="name" value="${esc(d.name || '')}" maxlength="100"></label>
+      <label>Email<input name="email" type="email" value="${esc(d.email || '')}"></label>
+      <label>Type<select name="type">${opts(['Devotee', 'Member', 'Life Member', 'Trustee'], d.type)}</select></label>
+      <label>Member No.<input name="memberNo" value="${esc(d.memberNo || '')}"></label>
+      <label>PAN<input name="pan" value="${esc(d.pan || '')}" maxlength="10" style="text-transform:uppercase"></label>
+      <label>Date of birth<input name="dob" type="date" value="${esc(d.dob || '')}"></label></div>
+      <label>Address<textarea name="address" rows="2">${esc(d.address || '')}</textarea></label>
+      <label>Notes<input name="notes" value="${esc(d.notes || '')}"></label>
+      <div class="row" style="justify-content:flex-end">${!isNew && can('admin') ? '<button type="button" class="btn danger" id="dv-del">Delete</button>' : ''}<button class="btn primary">Save</button></div></form>`);
+    $('#dv-form').onsubmit = async (e) => {
+      e.preventDefault(); const x = formData(e.target);
+      x.mobile = U.cleanMobile(x.mobile);
+      if (!U.isMobile(x.mobile)) return toast('Enter a valid 10-digit mobile.', 'bad');
+      if (!x.name) return toast('Name is required.', 'bad');
+      if (!U.isEmail(x.email)) return toast('Invalid email.', 'bad');
+      if (x.pan && !U.isPAN(x.pan)) return toast('Invalid PAN.', 'bad');
+      if (isNew && findDevotee(x.mobile)) return toast('A devotee with this mobile already exists.', 'bad');
+      x.name = U.titleCase(x.name);
+      if (isNew) upsertDevotee(x); else { Object.assign(d, { ...x, pan: (x.pan || '').toUpperCase(), mobile: d.mobile, updatedAt: Date.now() }); }
+      await Store.commit(isNew ? 'DEVOTEE_ADD' : 'DEVOTEE_EDIT', `${x.name} ${x.mobile}`); m.close(); toast('Saved', 'ok'); done();
+    };
+    $('#dv-del') && ($('#dv-del').onclick = async () => {
+      if (db().donations.some(x => x.mobile === d.mobile) || db().bookings.some(x => x.mobile === d.mobile)) return toast('Cannot delete – this person has receipts/bookings. Edit instead.', 'bad');
+      if (!(await ask('Delete devotee', `Delete ${esc(d.name)} (${esc(d.mobile)})?`, { danger: true, okText: 'Delete' }))) return;
+      db().devotees.splice(db().devotees.indexOf(d), 1); await Store.commit('DEVOTEE_DELETE', `${d.name} ${d.mobile}`); done();
+    });
+  }
+  function history(d) {
+    const list = db().donations.filter(x => x.mobile === d.mobile).sort((a, b) => b.date.localeCompare(a.date));
+    const bks = db().bookings.filter(x => x.mobile === d.mobile);
+    modal(`<h3>${esc(d.name)} <span class="small muted">${esc(d.mobile)}</span></h3><p class="small">${esc(d.address || '')} ${esc(d.email || '')}</p>
+      <h3>Donations (${list.length}) – ${inr(sum(list.filter(x => x.status !== 'void'), x => x.amount))}</h3>
+      <div class="table-wrap" style="max-height:300px"><table><tr><th>Receipt</th><th>Date</th><th>Purpose</th><th class="num">Amount</th></tr>
+      ${list.map(x => `<tr class="${x.status === 'void' ? 'void' : ''}"><td>${esc(x.receiptNo)}</td><td>${esc(fmtDate(x.date))}</td><td>${esc(x.purpose)}</td><td class="num">${inr(x.amount)}</td></tr>`).join('')}</table></div>
+      ${bks.length ? `<h3>Bookings (${bks.length})</h3><table>${bks.map(b => `<tr><td>${esc(b.bookingNo)}</td><td>${esc(fmtDate(b.date))}</td><td>${esc((db().resources.find(r => r.id === b.resourceId) || {}).name)}</td><td>${esc(b.status)}</td></tr>`).join('')}</table>` : ''}`, { wide: true });
+  }
+
+  // ================= ACCOUNTS =================
+  function accounts(el) {
+    if (!can('accounts')) return denied(el);
+    const s = S();
+    el.innerHTML = `<div class="card-head"><h2>Accounts</h2><div class="spacer"></div>
+      <button class="btn primary" id="ac-inc">+ Income</button><button class="btn primary" id="ac-exp">+ Expense</button><button class="btn" id="ac-export">Export CSV</button></div>
+      <div class="kpis" id="ac-kpis"></div>
+      <div class="card"><div class="toolbar">${periodPicker('ac')}
+        <select id="ac-type"><option value="">Income &amp; Expense</option><option value="income">Income only</option><option value="expense">Expense only</option></select>
+        <select id="ac-acct"><option value="">Cash &amp; Bank</option><option>Cash</option><option>Bank</option></select>
+        <input id="ac-q" placeholder="Search"></div>
+        <div class="table-wrap" style="max-height:60vh"><table><thead><tr><th>Date</th><th>Category</th><th>Description</th><th>A/c</th><th>Ref</th><th class="num">Income</th><th class="num">Expense</th><th></th></tr></thead><tbody id="ac-body"></tbody></table></div></div>`;
+    let rows = [];
+    const render = () => {
+      const { from, to } = per(), ty = $('#ac-type').value, ac = $('#ac-acct').value, q = $('#ac-q').value.toLowerCase();
+      const all = ledger(from, to);
+      rows = all.filter(e => (!ty || e.type === ty) && (!ac || e.account === ac) && (!q || (e.category + ' ' + e.description + ' ' + e.ref).toLowerCase().includes(q)));
+      const inc = sum(all.filter(e => e.type === 'income'), e => e.amount), exp = sum(all.filter(e => e.type === 'expense'), e => e.amount), bal = balances(to || today());
+      $('#ac-kpis').innerHTML = `<div class="kpi good"><div class="label">Income (period)</div><div class="value">${inr(inc)}</div></div>
+        <div class="kpi alert"><div class="label">Expenses (period)</div><div class="value">${inr(exp)}</div></div>
+        <div class="kpi"><div class="label">Surplus / (Deficit)</div><div class="value">${inr(inc - exp)}</div></div>
+        <div class="kpi"><div class="label">Cash in hand ${to ? 'on ' + fmtDate(to) : ''}</div><div class="value">${inr(bal.cash)}</div></div>
+        <div class="kpi"><div class="label">Bank balance ${to ? 'on ' + fmtDate(to) : ''}</div><div class="value">${inr(bal.bank)}</div></div>`;
+      $('#ac-body').innerHTML = rows.slice().reverse().slice(0, 2000).map(e => `<tr><td class="nowrap">${esc(fmtDate(e.date))}</td><td>${esc(e.category)}</td><td>${esc(e.description)}${e.src === 'import' ? ' <span class="badge">imported</span>' : ''}</td><td>${esc(e.account)}</td><td class="small">${esc(e.ref)}</td>
+        <td class="num">${e.type === 'income' ? inr(e.amount, 2) : ''}</td><td class="num">${e.type === 'expense' ? inr(e.amount, 2) : ''}</td>
+        <td>${e.src !== 'receipt' && can('void') ? `<button class="btn sm danger" data-void="${e.id}">Void</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="8" class="muted">No entries.</td></tr>';
+    };
+    const per = wirePeriod('ac', render); render();
+    ['ac-type', 'ac-acct'].forEach(id => $('#' + id).onchange = render); $('#ac-q').oninput = U.debounce(render, 150);
+    $('#ac-inc').onclick = () => txnForm('income', render); $('#ac-exp').onclick = () => txnForm('expense', render);
+    $('#ac-body').onclick = async (e) => {
+      const id = e.target.dataset.void; if (!id) return; const t = db().transactions.find(x => x.id === id);
+      const reason = await ask('Void entry', `${esc(t.type)} ${inr(t.amount)} – ${esc(t.description)}. Entries are never deleted; a voided entry is excluded from accounts.`, { input: 'Reason', danger: true, okText: 'Void' });
+      if (!reason) return; t.status = 'void'; t.voidReason = reason; t.voidBy = Store.session.username;
+      await Store.commit('TXN_VOID', `${t.type} ${t.amount} ${t.description} – ${reason}`); render();
+    };
+    $('#ac-export').onclick = () => U.download(`ledger_${today()}.csv`, U.toCSV([['Date', 'Type', 'Category', 'Description', 'Account', 'Mode', 'Reference', 'Income', 'Expense'], ...rows.map(e => [fmtDate(e.date), e.type, e.category, e.description, e.account, e.mode, e.ref, e.type === 'income' ? e.amount : '', e.type === 'expense' ? e.amount : ''])]));
+  }
+  function txnForm(type, done) {
+    const s = S(), cats = type === 'income' ? s.incomeCategories : s.expenseCategories;
+    const m = modal(`<h3>Add ${type === 'income' ? 'Income' : 'Expense'}</h3><form id="tx-form" novalidate>
+      <div class="grid g2"><label>Date *<input type="date" name="date" value="${today()}" max="${today()}"></label>
+      <label>Category *<select name="category">${opts(cats)}</select></label>
+      <label>Amount (₹) *<input type="number" name="amount" min="0.01" step="0.01"></label>
+      <label>Paid ${type === 'income' ? 'into' : 'from'} *<select name="mode">${opts(['Cash', 'Bank Transfer (NEFT/RTGS/IMPS)', 'UPI', 'Cheque'], 'Cash')}</select></label>
+      <label>${type === 'income' ? 'Received from' : 'Paid to'}<input name="party" maxlength="100"></label>
+      <label>Voucher / Bill / Cheque ref.<input name="reference" maxlength="60"></label></div>
+      <label>Description *<input name="description" maxlength="200"></label>
+      <div class="row" style="justify-content:flex-end"><button class="btn primary">Save</button></div></form>`);
+    $('#tx-form').onsubmit = async (e) => {
+      e.preventDefault(); const x = formData(e.target); const a = round2(x.amount);
+      if (!x.date || x.date > today()) return toast('Invalid date.', 'bad');
+      if (!(a > 0)) return toast('Enter a valid amount.', 'bad');
+      if (!x.description) return toast('Description is required.', 'bad');
+      if (type === 'expense' && /^cash$/i.test(x.mode) && a > 10000 && !(await ask('Cash payment above ₹10,000', 'Cash expenses above ₹10,000 to one party in a day are not allowed as deductions under Sec. 40A(3). Record anyway?'))) return;
+      db().transactions.push({ id: U.uid(), date: x.date, type, category: x.category, description: x.description, amount: a, mode: x.mode, party: x.party, reference: x.reference, source: 'manual', status: 'active', createdBy: Store.session.username, createdAt: Date.now() });
+      await Store.commit('TXN_ADD', `${type} ${a} ${x.category} ${x.description}`); m.close(); toast('Saved', 'ok'); done();
+    };
+  }
+
+  // ================= IMPORT =================
+  const TEMPLATES = {
+    transactions: { title: 'Financial transactions (income / expenses / bank statement)', cols: ['Date', 'Type', 'Category', 'Description', 'Amount', 'Mode', 'Reference', 'Party'],
+      sample: [['01-04-2026', 'Expense', 'Electricity', 'DHBVN bill April', '4560', 'Bank', 'TXN123', 'DHBVN'], ['02-04-2026', 'Income', 'Daan Patra (Donation Box)', 'Donation box opened', '12450', 'Cash', '', '']] },
+    devotees: { title: 'Members / devotees', cols: ['Name', 'Mobile', 'Email', 'Address', 'Type', 'Member No', 'PAN'],
+      sample: [['Ram Kumar Sharma', '9876543210', 'ram@example.com', 'H-12, Sector 109, Gurugram', 'Member', 'M-001', '']] },
+    donations: { title: 'Old / manual-book receipts (history)', cols: ['Receipt No', 'Date', 'Name', 'Mobile', 'Email', 'Address', 'Amount', 'Mode', 'Cheque No', 'Purpose'],
+      sample: [['BOOK-1023', '15-03-2026', 'Sita Devi', '9811111111', '', 'Sector 110, Gurugram', '1100', 'Cash', '', 'Donation']] },
+  };
+  function importView(el) {
+    if (!can('import')) return denied(el);
+    const batches = {};
+    for (const t of db().transactions.filter(x => x.importBatch && x.status !== 'void')) (batches[t.importBatch] = batches[t.importBatch] || { kind: 'transactions', n: 0, at: t.createdAt, file: t.importFile }).n++;
+    for (const t of db().donations.filter(x => x.importBatch && x.status !== 'void')) (batches[t.importBatch] = batches[t.importBatch] || { kind: 'donations', n: 0, at: t.createdAt, file: t.importFile }).n++;
+    el.innerHTML = `<h2>Upload Financial Data</h2>
+      <div class="card"><div class="grid g3">
+        <label>What are you uploading?<select id="im-kind">${Object.entries(TEMPLATES).map(([k, v]) => `<option value="${k}">${esc(v.title)}</option>`).join('')}</select></label>
+        <label>File (.csv, .xlsx, .xls)<input type="file" id="im-file" accept=".csv,.xlsx,.xls"></label>
+        <div><label>&nbsp;</label><button class="btn" id="im-tpl">⬇ Download template</button></div></div>
+        <p class="small muted" id="im-help"></p>
+        <div id="im-preview"></div></div>
+      <div class="card"><h3>Previous uploads</h3><table><tr><th>Uploaded</th><th>Type</th><th>File</th><th class="num">Rows</th><th></th></tr>
+        ${Object.entries(batches).sort((a, b) => b[1].at - a[1].at).map(([id, b]) => `<tr><td>${esc(U.fmtDT(b.at))}</td><td>${esc(b.kind)}</td><td>${esc(b.file || '')}</td><td class="num">${b.n}</td><td>${can('admin') ? `<button class="btn sm danger" data-undo="${id}" data-kind="${b.kind}">Undo upload</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="5" class="muted">None yet.</td></tr>'}</table></div>`;
+    const help = () => { const t = TEMPLATES[$('#im-kind').value]; $('#im-help').innerHTML = `Columns expected (first row = headings): <b>${t.cols.join(', ')}</b>. Dates may be DD-MM-YYYY. ${$('#im-kind').value === 'transactions' ? 'Type = Income or Expense. Mode = Cash or Bank. Unknown categories are added automatically. Rows identical to existing entries are skipped as duplicates.' : $('#im-kind').value === 'devotees' ? 'Existing mobiles are updated with any non-empty values; new mobiles are added.' : 'Imported receipts keep their original book numbers and are marked “imported”.'}`; };
+    $('#im-kind').onchange = () => { help(); $('#im-preview').innerHTML = ''; $('#im-file').value = ''; }; help();
+    $('#im-tpl').onclick = () => { const k = $('#im-kind').value, t = TEMPLATES[k]; U.download(`template_${k}.csv`, U.toCSV([t.cols, ...t.sample])); };
+    $('#im-file').onchange = async (e) => {
+      const file = e.target.files[0]; if (!file) return;
+      try { const rows = await readTable(file); previewImport($('#im-kind').value, rows, file.name, () => importView(el)); }
+      catch (err) { toast(err.message, 'bad'); }
+    };
+    el.querySelectorAll('[data-undo]').forEach(b => b.onclick = async () => {
+      if (!(await ask('Undo upload', 'All rows from this upload will be voided (kept for audit, excluded from accounts).', { danger: true, okText: 'Undo upload' }))) return;
+      const list = b.dataset.kind === 'transactions' ? db().transactions : db().donations;
+      let n = 0; list.forEach(x => { if (x.importBatch === b.dataset.undo && x.status !== 'void') { x.status = 'void'; x.voidReason = 'Upload undone'; n++; } });
+      await Store.commit('IMPORT_UNDO', `${b.dataset.kind} batch ${b.dataset.undo} (${n} rows)`); toast(n + ' rows voided'); importView(el);
+    });
+  }
+  async function readTable(file) {
+    if (/\.xlsx?$/i.test(file.name)) {
+      if (!window.XLSX) { toast('Loading Excel reader…'); await U.loadScript('https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js'); }
+      const wb = XLSX.read(await U.readFileBuffer(file), { type: 'array', cellDates: true });
+      return XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, raw: true, defval: '' });
+    }
+    return U.parseCSV(await U.readFileText(file));
+  }
+  function previewImport(kind, rows, fileName, done) {
+    if (rows.length < 2) return toast('The file has no data rows.', 'bad');
+    const norm = (h) => String(h).toLowerCase().replace(/[^a-z]/g, '');
+    const head = rows[0].map(norm);
+    const col = (...names) => { for (const n of names) { const i = head.indexOf(norm(n)); if (i >= 0) return i; } return -1; };
+    const s = S(), out = [];
+    const money = (v) => round2(String(v).replace(/[₹,\s]/g, '').replace(/^\((.*)\)$/, '-$1'));
+    rows.slice(1).forEach((r, idx) => {
+      const g = (...n) => { const i = col(...n); return i >= 0 ? (r[i] instanceof Date ? r[i] : String(r[i] ?? '').trim()) : ''; };
+      const errs = []; let rec;
+      if (kind === 'transactions') {
+        const date = U.parseAnyDate(g('Date', 'Txn Date', 'Value Date', 'Transaction Date'));
+        let type = g('Type').toLowerCase(); let amount = money(g('Amount'));
+        const dr = col('Debit', 'Withdrawal', 'Withdrawal Amt') >= 0 ? money(g('Debit', 'Withdrawal', 'Withdrawal Amt')) : 0;
+        const cr = col('Credit', 'Deposit', 'Deposit Amt') >= 0 ? money(g('Credit', 'Deposit', 'Deposit Amt')) : 0;
+        if (!type && (dr || cr)) { type = dr > 0 ? 'expense' : 'income'; amount = dr > 0 ? dr : cr; }
+        if (/^(inc|cr|credit|receipt)/.test(type)) type = 'income'; else if (/^(exp|dr|debit|payment)/.test(type)) type = 'expense';
+        if (amount < 0) { amount = -amount; type = type === 'income' ? 'expense' : 'income'; }
+        const desc = g('Description', 'Narration', 'Particulars', 'Remarks');
+        rec = { date, type, category: g('Category', 'Head', 'Account Head') || (type === 'income' ? 'Other Income' : 'Other Expense'), description: desc, amount, mode: /cash/i.test(g('Mode', 'Account')) ? 'Cash' : 'Bank', reference: g('Reference', 'Ref', 'Ref No', 'Cheque No', 'ChqRef No'), party: g('Party', 'Name') };
+        if (!date) errs.push('bad date'); if (!['income', 'expense'].includes(type)) errs.push('Type must be Income/Expense'); if (!(amount > 0)) errs.push('bad amount'); if (!desc) errs.push('no description');
+        if (date && amount > 0 && db().transactions.some(t => t.status !== 'void' && t.date === date && t.type === type && t.amount === amount && t.description === desc && (t.reference || '') === rec.reference)) errs.push('duplicate – already exists');
+        if (date && date > today()) errs.push('future date');
+      } else if (kind === 'devotees') {
+        rec = { name: U.titleCase(g('Name')), mobile: U.cleanMobile(g('Mobile', 'Phone', 'Mobile No', 'Contact')), email: g('Email', 'Email Id'), address: g('Address'), type: g('Type') || 'Devotee', memberNo: g('Member No', 'Membership No'), pan: g('PAN').toUpperCase() };
+        if (!rec.name) errs.push('no name'); if (!U.isMobile(rec.mobile)) errs.push('bad mobile'); if (!U.isEmail(rec.email)) errs.push('bad email');
+        if (out.some(o => o.rec.mobile === rec.mobile)) errs.push('mobile repeated in file');
+        if (!errs.length && findDevotee(rec.mobile)) rec._update = true;
+      } else {
+        const date = U.parseAnyDate(g('Date')), amount = money(g('Amount'));
+        rec = { receiptNo: g('Receipt No', 'Receipt'), date, name: U.titleCase(g('Name')), mobile: U.cleanMobile(g('Mobile')), email: g('Email'), address: g('Address'), amount, mode: g('Mode') || 'Cash', chequeNo: g('Cheque No'), purpose: g('Purpose') || 'Donation' };
+        if (!rec.receiptNo) errs.push('no receipt no'); if (!date) errs.push('bad date'); if (!rec.name) errs.push('no name'); if (!(amount > 0)) errs.push('bad amount');
+        if (rec.mobile && !U.isMobile(rec.mobile)) errs.push('bad mobile');
+        if (db().donations.some(d => d.receiptNo === rec.receiptNo)) errs.push('receipt no. already exists');
+        if (out.some(o => o.rec.receiptNo === rec.receiptNo)) errs.push('receipt no. repeated in file');
+      }
+      out.push({ line: idx + 2, rec, errs });
+    });
+    const ok = out.filter(o => !o.errs.length);
+    const keys = kind === 'transactions' ? ['date', 'type', 'category', 'description', 'amount', 'mode', 'reference'] : kind === 'devotees' ? ['name', 'mobile', 'email', 'type', 'memberNo'] : ['receiptNo', 'date', 'name', 'mobile', 'amount', 'mode', 'purpose'];
+    $('#im-preview').innerHTML = `<h3>Preview – ${ok.length} valid, ${out.length - ok.length} with problems</h3>
+      ${kind === 'transactions' ? `<p>Income ${inr(sum(ok.filter(o => o.rec.type === 'income'), o => o.rec.amount))} · Expense ${inr(sum(ok.filter(o => o.rec.type === 'expense'), o => o.rec.amount))}</p>` : ''}
+      <div class="table-wrap" style="max-height:45vh"><table><tr><th>Row</th>${keys.map(k => `<th>${esc(k)}</th>`).join('')}<th>Check</th></tr>
+      ${out.slice(0, 500).map(o => `<tr><td>${o.line}</td>${keys.map(k => `<td>${esc(k === 'date' ? fmtDate(o.rec[k]) : o.rec[k])}</td>`).join('')}<td>${o.errs.length ? `<span class="badge bad">${esc(o.errs.join('; '))}</span>` : o.rec._update ? '<span class="badge info">update</span>' : '<span class="badge ok">OK</span>'}</td></tr>`).join('')}</table></div>
+      <div class="row" style="justify-content:flex-end;margin-top:10px"><span class="small muted">Rows with problems are skipped. Fix them in the file and upload again if needed.</span><button class="btn primary" id="im-go" ${ok.length ? '' : 'disabled'}>Import ${ok.length} row(s)</button></div>`;
+    $('#im-go').onclick = async () => {
+      $('#im-go').disabled = true;
+      const batch = U.uid(), now = Date.now(), who = Store.session.username;
+      if (kind === 'transactions') {
+        for (const { rec } of ok) {
+          const list = rec.type === 'income' ? s.incomeCategories : s.expenseCategories; if (!list.includes(rec.category)) list.push(rec.category);
+          db().transactions.push({ id: U.uid(), ...rec, source: 'import', importBatch: batch, importFile: fileName, status: 'active', createdBy: who, createdAt: now });
+        }
+      } else if (kind === 'devotees') { for (const { rec } of ok) { delete rec._update; upsertDevotee(rec); } }
+      else {
+        for (const { rec } of ok) {
+          let dv = null; if (rec.mobile) dv = upsertDevotee({ mobile: rec.mobile, name: rec.name, email: rec.email, address: rec.address }, { overwrite: false }).devotee;
+          db().donations.push({ id: U.uid(), ...rec, fy: fy(rec.date), devoteeId: dv && dv.id, amountWords: U.amountInWords(rec.amount), status: 'active', chequeStatus: rec.chequeNo ? 'realized' : null, imported: true, importBatch: batch, importFile: fileName, createdBy: who, createdByName: Store.session.name, createdAt: now, printCount: 1 });
+        }
+      }
+      await Store.commit('IMPORT', `${kind}: ${ok.length} rows from ${fileName}`); toast(`Imported ${ok.length} row(s)`, 'ok'); done();
+    };
+  }
+
+  // ================= REPORTS =================
+  function reports(el) {
+    el.innerHTML = `<div class="card-head"><h2>Reports</h2><div class="spacer"></div><button class="btn" id="rp-csv">Export CSV</button><button class="btn" id="rp-print">Print</button></div>
+      <div class="card"><div class="toolbar"><select id="rp-kind">
+        <option value="ie">Income &amp; Expenditure statement</option><option value="daybook">Day book (all entries)</option>
+        <option value="purpose">Donations by purpose</option><option value="mode">Donations by payment mode</option><option value="daily">Daily collection summary</option>
+        <option value="donor">Donor-wise summary (80G)</option><option value="dues">Booking dues</option><option value="cheques">Pending cheques</option></select>
+        ${periodPicker('rp')}</div><div id="rp-out"></div></div>`;
+    let table = { head: [], rows: [], title: '' };
+    const render = () => {
+      const k = $('#rp-kind').value, { from, to } = per(); const L = ledger(from, to); const range = `${from ? fmtDate(from) : 'Beginning'} to ${to ? fmtDate(to) : 'Today'}`;
+      const groupBy = (arr, key, val = x => x.amount) => Object.entries(arr.reduce((a, x) => { const g = key(x); a[g] = (a[g] || 0) + val(x); return a; }, {})).sort((a, b) => b[1] - a[1]);
+      const inRange = (d) => (!from || d.date >= from) && (!to || d.date <= to);
+      if (k === 'ie') {
+        const inc = groupBy(L.filter(e => e.type === 'income'), e => e.category), exp = groupBy(L.filter(e => e.type === 'expense'), e => e.category);
+        const ti = sum(inc, x => x[1]), te = sum(exp, x => x[1]);
+        table = { title: 'Income & Expenditure – ' + range, head: ['Head', 'Income', 'Expenditure'], rows: [...inc.map(([c, v]) => [c, v, '']), ['Total Income', ti, ''], ...exp.map(([c, v]) => [c, '', v]), ['Total Expenditure', '', te], [ti - te >= 0 ? 'Excess of Income over Expenditure' : 'Excess of Expenditure over Income', '', Math.abs(round2(ti - te))]] };
+      } else if (k === 'daybook') table = { title: 'Day Book – ' + range, head: ['Date', 'Type', 'Category', 'Description', 'A/c', 'Ref', 'Income', 'Expense'], rows: L.map(e => [fmtDate(e.date), e.type, e.category, e.description, e.account, e.ref, e.type === 'income' ? e.amount : '', e.type === 'expense' ? e.amount : '']) };
+      else if (k === 'purpose' || k === 'mode') { const g = groupBy(activeDonations().filter(inRange), d => d[k]); table = { title: `Donations by ${k} – ${range}`, head: [k === 'mode' ? 'Mode' : 'Purpose', 'Receipts', 'Amount'], rows: [...g.map(([c, v]) => [c, activeDonations().filter(inRange).filter(d => d[k] === c).length, v]), ['Total', '', sum(g, x => x[1])]] }; }
+      else if (k === 'daily') { const ds = activeDonations().filter(inRange); const days = [...new Set(ds.map(d => d.date))].sort(); table = { title: 'Daily collection – ' + range, head: ['Date', 'Receipts', 'Cash', 'Non-cash', 'Total'], rows: days.map(dt => { const x = ds.filter(d => d.date === dt), c = sum(x.filter(d => /^cash$/i.test(d.mode)), d => d.amount), t = sum(x, d => d.amount); return [fmtDate(dt), x.length, c, round2(t - c), t]; }) }; }
+      else if (k === 'donor') { const ds = activeDonations().filter(inRange); const m = {}; ds.forEach(d => { const o = m[d.mobile] || (m[d.mobile] = { name: d.name, mobile: d.mobile, pan: d.pan, address: d.address, cash: 0, other: 0, n: 0 }); o.n++; if (/^cash$/i.test(d.mode)) o.cash += d.amount; else o.other += d.amount; if (d.pan) o.pan = d.pan; }); table = { title: 'Donor-wise summary – ' + range, head: ['Name', 'Mobile', 'PAN', 'Address', 'Receipts', 'Cash', 'Non-cash', 'Total'], rows: Object.values(m).sort((a, b) => (b.cash + b.other) - (a.cash + a.other)).map(o => [o.name, o.mobile, o.pan || '', o.address || '', o.n, round2(o.cash), round2(o.other), round2(o.cash + o.other)]) }; }
+      else if (k === 'dues') table = { title: 'Booking dues', head: ['Booking', 'Date', 'Venue/Puja', 'Slot', 'Name', 'Mobile', 'Total', 'Paid', 'Pending'], rows: db().bookings.filter(b => b.status !== 'cancelled').map(b => ({ b, f: bookingFinance(b) })).filter(x => x.f.pending > 0).sort((a, b) => a.b.date.localeCompare(b.b.date)).map(({ b, f }) => [b.bookingNo, fmtDate(b.date), (db().resources.find(r => r.id === b.resourceId) || {}).name, b.slot, b.name, b.mobile, f.total, f.paid, f.pending]) };
+      else if (k === 'cheques') table = { title: 'Pending cheques', head: ['Receipt', 'Date', 'Name', 'Cheque No', 'Cheque Date', 'Bank', 'Amount'], rows: db().donations.filter(d => d.status !== 'void' && d.chequeStatus === 'pending').map(d => [d.receiptNo, fmtDate(d.date), d.name, d.chequeNo, fmtDate(d.chequeDate), d.bankDrawn, d.amount]) };
+      $('#rp-out').innerHTML = reportTable(table);
+    };
+    const per = wirePeriod('rp', render); render(); $('#rp-kind').onchange = render;
+    $('#rp-csv').onclick = () => U.download(`${table.title.replace(/[^\w]+/g, '_')}.csv`, U.toCSV([[table.title], table.head, ...table.rows]));
+    $('#rp-print').onclick = () => { const a = $('#print-area'); a.className = 'report'; a.innerHTML = `<h2>${esc(S().trustName)}</h2>` + reportTable(table); window.print(); };
+  }
+  function reportTable(t) {
+    const isNum = (v) => typeof v === 'number';
+    return `<h3>${esc(t.title)}</h3><div class="table-wrap"><table><thead><tr>${t.head.map((h, i) => `<th class="${i > 0 && t.rows.some(r => isNum(r[i])) ? 'num' : ''}">${esc(h)}</th>`).join('')}</tr></thead><tbody>
+      ${t.rows.map(r => `<tr>${r.map(v => `<td class="${isNum(v) ? 'num' : ''}" ${/^(Total|Excess)/.test(r[0]) ? 'style="font-weight:700"' : ''}>${isNum(v) ? inr(v, 2) : esc(v)}</td>`).join('')}</tr>`).join('') || `<tr><td colspan="${t.head.length}" class="muted">No data.</td></tr>`}</tbody></table></div>`;
+  }
+
+  // ================= SETTINGS =================
+  function settings(el) {
+    if (!can('settings')) return denied(el);
+    const s = S();
+    const f = (name, label, attrs = '') => `<label>${label}<input name="${name}" value="${esc(s[name] ?? '')}" ${attrs}></label>`;
+    const ta = (name, label) => `<label>${label} <span class="muted">(one per line)</span><textarea name="${name}" rows="8">${esc((s[name] || []).join('\n'))}</textarea></label>`;
+    const img = (key, label, def) => `<div><b class="small">${label}</b><br><img src="${esc(s[key] || def)}" style="width:90px;height:90px;object-fit:contain;border:1px solid #ddd;border-radius:6px;margin:4px 0"><br>
+      <input type="file" accept="image/*" data-img="${key}" style="width:auto"> ${s[key] ? `<button type="button" class="btn sm" data-imgreset="${key}">Use default</button>` : ''}</div>`;
+    el.innerHTML = `<h2>Settings</h2><form id="st-form">
+      <div class="card"><h3>Trust details (printed on receipts)</h3><div class="grid g2">
+        ${f('trustName', 'Trust name')}${f('regdSuffix', 'Suffix (e.g. (Regd.))')}${f('regdNo', 'Registration No.')}${f('contact', 'Contact line')}</div>
+        ${f('address', 'Address')}
+        <div class="grid g3">${f('pan', 'Trust PAN (optional)')}${f('exemption80G', '80G registration no. (optional)')}${f('receiptPrefix', 'Receipt number prefix', 'maxlength="10"')}</div>
+        <div class="grid g2">${f('bankAc', 'Bank A/C No.')}${f('ifsc', 'IFSC')}${f('bankName', 'A/C Name')}${f('bankBranch', 'Bank & Branch')}</div>
+        ${f('note1', 'Footer note (red)')}${f('note2', 'Footer note 2')}
+        <div class="row" style="align-items:flex-start">${img('logo', 'Logo', 'assets/logo.png')}${img('qrPay', 'Payment QR', 'assets/qr-payment.png')}${img('qrVisit', 'Visit QR', 'assets/qr-visit.png')}</div></div>
+      <div class="card"><h3>Accounts &amp; security</h3><div class="grid g3">
+        <label>Opening cash balance (₹)<input type="number" step="0.01" name="openingCash" value="${esc(s.openingCash)}"></label>
+        <label>Opening bank balance (₹)<input type="number" step="0.01" name="openingBank" value="${esc(s.openingBank)}"></label>
+        <label>Opening balance as on<input type="date" name="openingDate" value="${esc(s.openingDate)}"></label>
+        <label>Auto sign-out after inactivity (minutes)<input type="number" min="2" max="120" name="sessionMinutes" value="${esc(s.sessionMinutes)}"></label>
+        <label>Cashiers may back-date receipts by (days)<input type="number" min="0" max="60" name="backdateDays" value="${esc(s.backdateDays)}"></label>
+        ${f('bookingPrefix', 'Booking number prefix', 'maxlength="10"')}</div></div>
+      <div class="card"><h3>Lists</h3><div class="grid g4">${ta('donationPurposes', 'Donation purposes')}${ta('modes', 'Payment modes')}${ta('incomeCategories', 'Income categories')}${ta('expenseCategories', 'Expense categories')}</div></div>
+      <div class="row" style="justify-content:flex-end"><button class="btn primary">Save settings</button></div></form>
+      <div class="card" style="margin-top:16px"><div class="card-head"><h3>Venues &amp; Pujas (for the booking calendar)</h3><div class="spacer"></div><button class="btn primary" id="rs-add">+ Add venue / puja</button></div><div id="rs-list"></div></div>`;
+    Bookings.resourceList($('#rs-list'));
+    $('#rs-add').onclick = () => Bookings.editResource(null, () => settings(el));
+    $$('[data-img]').forEach(inp => inp.onchange = async () => {
+      const file = inp.files[0]; if (!file) return; if (file.size > 400000) return toast('Image too large – please use one under 400 KB.', 'bad');
+      s[inp.dataset.img] = await U.readFileDataURL(file); await Store.commit('SETTINGS_IMAGE', inp.dataset.img); App.brand(); settings(el);
+    });
+    $$('[data-imgreset]').forEach(b => b.onclick = async () => { s[b.dataset.imgreset] = null; await Store.commit('SETTINGS_IMAGE', b.dataset.imgreset + ' reset'); App.brand(); settings(el); });
+    $('#st-form').onsubmit = async (e) => {
+      e.preventDefault(); const x = formData(e.target);
+      for (const k of ['donationPurposes', 'modes', 'incomeCategories', 'expenseCategories']) { x[k] = [...new Set(x[k].split('\n').map(v => v.trim()).filter(Boolean))]; if (!x[k].length) return toast(k + ' cannot be empty', 'bad'); }
+      if (!x.modes.some(m => /^cash$/i.test(m))) return toast('Payment modes must include “Cash”.', 'bad');
+      for (const k of ['openingCash', 'openingBank']) x[k] = round2(x[k]);
+      x.sessionMinutes = Math.min(120, Math.max(2, Number(x.sessionMinutes) || 15)); x.backdateDays = Math.max(0, Number(x.backdateDays) || 0);
+      if (!x.trustName || !x.receiptPrefix) return toast('Trust name and receipt prefix are required.', 'bad');
+      Object.assign(s, x); await Store.commit('SETTINGS_SAVE', 'Settings updated'); App.brand(); toast('Settings saved', 'ok');
+    };
+  }
+
+  // ================= USERS =================
+  const ROLES = { admin: 'Administrator – everything', accountant: 'Accountant – receipts, cancel, accounts, upload, bookings', cashier: 'Cashier – issue receipts, devotees, bookings', viewer: 'Viewer – dashboard & reports only' };
+  function users(el) {
+    if (!can('users')) return denied(el);
+    el.innerHTML = `<div class="card-head"><h2>Users</h2><div class="spacer"></div><button class="btn primary" id="us-add">+ Add user</button></div>
+      <div class="card"><table><tr><th>Name</th><th>User ID</th><th>Role</th><th>Status</th><th></th></tr>
+      ${db().users.map(u => `<tr><td>${esc(u.name)}</td><td>${esc(u.username)}</td>
+        <td><select data-role="${u.id}" ${u.id === Store.session.userId ? 'disabled' : ''}>${Object.keys(ROLES).map(r => `<option value="${r}" ${u.role === r ? 'selected' : ''}>${r}</option>`).join('')}</select></td>
+        <td>${u.active ? '<span class="badge ok">Active</span>' : '<span class="badge bad">Disabled</span>'}${u.mustChange ? ' <span class="badge warn">must change password</span>' : ''}</td>
+        <td class="nowrap"><button class="btn sm" data-reset="${u.id}">Reset password</button> ${u.id !== Store.session.userId ? `<button class="btn sm ${u.active ? 'danger' : ''}" data-active="${u.id}">${u.active ? 'Disable' : 'Enable'}</button>` : ''}</td></tr>`).join('')}</table>
+      <p class="small muted">${Object.entries(ROLES).map(([k, v]) => `<b>${k}</b>: ${esc(v.split('– ')[1])}`).join(' · ')}</p>
+      <p class="small muted">Users are stored on this device. To use the same users and data on another computer, take a backup here and restore it there.</p></div>`;
+    $('#us-add').onclick = () => {
+      const m = modal(`<h3>Add user</h3><form id="us-form"><label>Full name<input name="name" required></label><label>User ID<input name="username" required></label>
+        <label>Role<select name="role">${Object.entries(ROLES).map(([k, v]) => `<option value="${k}" ${k === 'cashier' ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select></label>
+        <label>Temporary password<input name="password" type="text" required minlength="8"></label><p class="small muted">The user will be asked to change it at first sign-in.</p>
+        <div class="row" style="justify-content:flex-end"><button class="btn primary">Create user</button></div></form>`);
+      $('#us-form').onsubmit = async (e) => { e.preventDefault(); const x = formData(e.target); try { await Store.addUser(x); m.close(); toast('User created', 'ok'); users(el); } catch (er) { toast(er.message, 'bad'); } };
+    };
+    el.querySelectorAll('[data-reset]').forEach(b => b.onclick = () => {
+      const u = db().users.find(x => x.id === b.dataset.reset);
+      const m = modal(`<h3>Reset password – ${esc(u.name)}</h3><form id="rp-form"><label>New temporary password<input name="password" type="text" required minlength="8"></label><div class="row" style="justify-content:flex-end"><button class="btn primary">Reset</button></div></form>`);
+      $('#rp-form').onsubmit = async (e) => { e.preventDefault(); try { await Store.resetPassword(u.id, formData(e.target).password); m.close(); toast('Password reset', 'ok'); users(el); } catch (er) { toast(er.message, 'bad'); } };
+    });
+    el.querySelectorAll('[data-active]').forEach(b => b.onclick = async () => { const u = db().users.find(x => x.id === b.dataset.active); try { await Store.setUserActive(u.id, !u.active); users(el); } catch (er) { toast(er.message, 'bad'); } });
+    el.querySelectorAll('[data-role]').forEach(s => s.onchange = async () => { try { await Store.setUserRole(s.dataset.role, s.value); toast('Role updated', 'ok'); } catch (er) { toast(er.message, 'bad'); } users(el); });
+  }
+  function changePassword(force) {
+    const m = modal(`<h3>${force ? 'Please set your own password' : 'Change my password'}</h3><form id="cp-form">
+      <label>Current password<input type="password" name="old" required autocomplete="current-password"></label>
+      <label>New password<input type="password" name="pw" required minlength="8" autocomplete="new-password"></label>
+      <label>Confirm new password<input type="password" name="pw2" required minlength="8" autocomplete="new-password"></label>
+      <div class="row" style="justify-content:flex-end"><button class="btn primary">Change password</button></div></form>`, { sticky: force, onClose: () => { if (force && Store.session && Store.session.mustChange) App.signOut(); } });
+    $('#cp-form').onsubmit = async (e) => {
+      e.preventDefault(); const x = formData(e.target); if (x.pw !== x.pw2) return toast('New passwords do not match.', 'bad');
+      try { await Store.changeOwnPassword(x.old, x.pw); U.closeModal(); toast('Password changed', 'ok'); } catch (er) { toast(er.message, 'bad'); }
+    };
+  }
+
+  // ================= BACKUP =================
+  function backup(el) {
+    const last = db().lastBackupAt;
+    el.innerHTML = `<h2>Backup &amp; Restore</h2>
+      <div class="card"><h3>Download encrypted backup</h3>
+        <p>All data is saved <b>only in this browser on this computer</b>. Download a backup at least once a week (daily on busy days) and keep copies on a pen-drive and Google Drive / email.</p>
+        <p>The backup file is <b>encrypted</b> – it can only be opened with a valid user ID and password of this app.</p>
+        <p class="muted">Last backup: ${last ? esc(U.fmtDT(last)) : 'never'}</p>
+        <button class="btn primary" id="bk-dl">⬇ Download backup</button></div>
+      ${can('admin') ? `<div class="card"><h3>Restore from backup / move to another computer</h3>
+        <p>Restoring <b>replaces all data on this device</b> with the backup (users and passwords too). The current data is kept aside once as a safety copy.</p>
+        <input type="file" id="bk-file" accept=".sgsmt,.json" style="width:auto"></div>
+      <div class="card"><h3>Export everything as spreadsheets (not encrypted)</h3><p class="small muted">For your CA / auditor. Keep these files private.</p>
+        <button class="btn" id="bk-csv-d">Receipts CSV</button> <button class="btn" id="bk-csv-t">Transactions CSV</button> <button class="btn" id="bk-csv-v">Devotees CSV</button> <button class="btn" id="bk-csv-b">Bookings CSV</button></div>` : ''}`;
+    $('#bk-dl').onclick = async () => { const blob = await Store.backupBlob(); U.download(`SGSMT-backup-${today()}-${Date.now().toString().slice(-5)}.sgsmt`, blob, 'application/json'); toast('Backup downloaded', 'ok'); setTimeout(() => backup(el), 300); };
+    if (!can('admin')) return;
+    $('#bk-file').onchange = async (e) => {
+      const file = e.target.files[0]; if (!file) return;
+      if (!(await ask('Restore backup', `Replace ALL data on this device with <b>${esc(file.name)}</b>? You will be signed out and must sign in with a user ID / password that existed in that backup.`, { danger: true, okText: 'Restore' }))) return;
+      try { const at = await Store.restoreBackup(await U.readFileText(file)); alert('Restored backup taken on ' + new Date(at).toLocaleString() + '. Please sign in again.'); Store.logout(true); location.reload(); }
+      catch (er) { toast(er.message, 'bad'); }
+    };
+    const dl = (n, rows) => U.download(n + '_' + today() + '.csv', U.toCSV(rows));
+    $('#bk-csv-d').onclick = () => dl('receipts', [Object.keys(db().donations[0] || { none: 1 }), ...db().donations.map(o => Object.values(o))]);
+    $('#bk-csv-t').onclick = () => dl('transactions', [Object.keys(db().transactions[0] || { none: 1 }), ...db().transactions.map(o => Object.values(o))]);
+    $('#bk-csv-v').onclick = () => dl('devotees', [Object.keys(db().devotees[0] || { none: 1 }), ...db().devotees.map(o => Object.values(o))]);
+    $('#bk-csv-b').onclick = () => dl('bookings', [Object.keys(db().bookings[0] || { none: 1 }), ...db().bookings.map(o => Object.values(o))]);
+  }
+
+  // ================= AUDIT =================
+  function audit(el) {
+    if (!can('audit')) return denied(el);
+    el.innerHTML = `<h2>Audit Log</h2><div class="card"><div class="toolbar"><input id="au-q" placeholder="Filter by user / action / text" style="flex:1"></div>
+      <div class="table-wrap" style="max-height:70vh"><table><thead><tr><th>When</th><th>User</th><th>Action</th><th>Details</th></tr></thead><tbody id="au-body"></tbody></table></div></div>`;
+    const render = () => { const q = $('#au-q').value.toLowerCase(); $('#au-body').innerHTML = db().audit.slice().reverse().filter(a => !q || (a.user + ' ' + a.action + ' ' + a.details).toLowerCase().includes(q)).slice(0, 1500).map(a => `<tr><td class="nowrap">${esc(U.fmtDT(a.ts))}</td><td>${esc(a.user)}</td><td><span class="badge">${esc(a.action)}</span></td><td>${esc(a.details)}</td></tr>`).join(''); };
+    $('#au-q').oninput = U.debounce(render, 150); render();
+  }
+
+  function denied(el) { el.innerHTML = '<div class="card"><h3>Not allowed</h3><p>Your role does not have access to this screen.</p></div>'; }
+
+  return { dashboard, donate, receipts, devotees, accounts, importView, reports, settings, users, backup, audit, changePassword, denied,
+    findDevotee, upsertDevotee, bookingFinance, showReceipt, opts };
+})();

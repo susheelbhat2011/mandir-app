@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Shree Gauri Shankar Mandir Trust – Donations &amp; Accounts</title>
+<link rel="icon" href="assets/logo.png">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<!-- Login / first-time setup -->
+<div id="auth-screen" class="auth-screen hidden">
+  <div class="auth-card">
+    <img src="assets/logo.png" alt="" class="auth-logo">
+    <h1>Shree Gauri Shankar Mandir Trust</h1>
+    <p class="muted">Donations · Receipts · Accounts · Bookings</p>
+    <form id="login-form" class="hidden" autocomplete="on">
+      <label>User ID<input name="username" autocomplete="username" required></label>
+      <label>Password<input name="password" type="password" autocomplete="current-password" required></label>
+      <button class="btn primary block" type="submit">Sign in</button>
+      <p class="error" id="login-error"></p>
+      <p class="small muted">Forgotten password? Ask the administrator to reset it.<br>
+        <a href="#" id="restore-link">Restore from a backup file</a></p>
+    </form>
+    <form id="setup-form" class="hidden" autocomplete="off">
+      <p class="notice">First-time setup on this device. Create the <b>Administrator</b> account.</p>
+      <label>Full name<input name="name" required></label>
+      <label>User ID<input name="username" required pattern="[A-Za-z0-9._\-]{3,30}" title="3-30 letters, digits, dot, dash or underscore"></label>
+      <label>Password<input name="password" type="password" required minlength="8"></label>
+      <label>Confirm password<input name="password2" type="password" required minlength="8"></label>
+      <p class="small muted">At least 8 characters with a letter and a number. There is no password recovery for the administrator – keep it safe.</p>
+      <button class="btn primary block" type="submit">Create administrator</button>
+      <p class="error" id="setup-error"></p>
+      <p class="small muted">Already have data? <a href="#" id="restore-link2">Restore from a backup file</a></p>
+    </form>
+    <input type="file" id="restore-file" accept=".sgsmt,.json" hidden>
+  </div>
+</div>
+
+<!-- Main app -->
+<div id="app" class="hidden">
+  <header class="topbar">
+    <button class="icon-btn" id="menu-toggle" aria-label="Menu">☰</button>
+    <img src="assets/logo.png" alt="" class="top-logo" id="top-logo">
+    <div class="brand"><b id="brand-name">Shree Gauri Shankar Mandir Trust</b><span class="small" id="brand-sub">Regd. No. 11131</span></div>
+    <div class="spacer"></div>
+    <span class="user-chip" id="user-chip"></span>
+    <button class="btn ghost" id="logout-btn">Sign out</button>
+  </header>
+  <nav class="sidebar" id="sidebar">
+    <a href="#/dashboard" data-route="dashboard">📊 Dashboard</a>
+    <a href="#/donate" data-route="donate" data-perm="donate">🙏 New Donation</a>
+    <a href="#/receipts" data-route="receipts">🧾 Receipts</a>
+    <a href="#/devotees" data-route="devotees">👥 Members / Devotees</a>
+    <a href="#/calendar" data-route="calendar">📅 Booking Calendar</a>
+    <a href="#/bookings" data-route="bookings">📋 Bookings</a>
+    <a href="#/accounts" data-route="accounts" data-perm="accounts">📒 Accounts</a>
+    <a href="#/import" data-route="import" data-perm="import">⬆️ Upload Data</a>
+    <a href="#/reports" data-route="reports">📈 Reports</a>
+    <a href="#/settings" data-route="settings" data-perm="settings">⚙️ Settings</a>
+    <a href="#/users" data-route="users" data-perm="users">🔐 Users</a>
+    <a href="#/backup" data-route="backup">💾 Backup</a>
+    <a href="#/audit" data-route="audit" data-perm="audit">🕵️ Audit Log</a>
+  </nav>
+  <main id="view" class="view"></main>
+</div>
+
+<div id="modal" class="modal hidden" role="dialog" aria-modal="true">
+  <div class="modal-box"><button class="modal-close" aria-label="Close">×</button><div id="modal-body"></div></div>
+</div>
+<div id="toast" class="toast hidden"></div>
+<div id="print-area"></div>
+
+<script src="js/util.js"></script>
+<script src="js/store.js"></script>
+<script src="js/receipt.js"></script>
+<script src="js/charts.js"></script>
+<script src="js/views.js"></script>
+<script src="js/bookings.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
