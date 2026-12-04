@@ -5,6 +5,7 @@ const V = (() => {
   const db = () => Store.db;
   const S = () => Store.db.settings;
   const can = (p) => App.can(p);
+  const popts = (pairs, sel) => pairs.map(([v, t]) => `<option value="${esc(v)}" ${v === sel ? 'selected' : ''}>${esc(t)}</option>`).join('');
   const opts = (arr, sel) => arr.map(x => `<option ${x === sel ? 'selected' : ''}>${esc(x)}</option>`).join('');
   const userName = (username) => (db().users.find(u => u.username === username) || {}).name || username;
 
@@ -695,6 +696,20 @@ const V = (() => {
   }
 
   // ================= SETTINGS =================
+  /** Receipts that carry the 80G line – for reprinting / resending after the approval arrives. */
+  function eligibleReceipts() {
+    const list = activeDonations().filter(d => Receipt.tax(d).eligible).sort((a, b) => a.date.localeCompare(b.date));
+    const m = modal(`<div class="card-head"><h3>Receipts now carrying 80G details (${list.length})</h3><div class="spacer"></div><button class="btn primary" id="el-print">🖨 Print all</button><button class="btn" id="el-csv">Export CSV</button></div>
+      <p class="small">Send each donor the updated receipt (WhatsApp / email). Printed copies are marked DUPLICATE if the original was printed before.</p>
+      <div class="table-wrap" style="max-height:60vh"><table><thead><tr><th>Receipt</th><th>Date</th><th>Donor</th><th>PAN</th><th class="num">Amount</th><th></th></tr></thead><tbody>
+      ${list.map(d => `<tr><td>${esc(d.receiptNo)}</td><td class="nowrap">${esc(fmtDate(d.date))}</td><td>${esc(d.name)}<br><span class="small muted">${esc(d.mobile || '')}</span></td><td class="small">${d.pan ? esc(d.pan) : '<span class="badge warn">no PAN</span>'}</td><td class="num">${inr(d.amount)}</td>
+        <td class="nowrap">${d.mobile ? `<button class="btn sm" data-wa="${d.id}">WhatsApp</button>` : ''}${d.email ? `<button class="btn sm" data-em="${d.id}">Email</button>` : ''}<button class="btn sm" data-pr="${d.id}">Print</button></td></tr>`).join('') || '<tr><td colspan="6" class="muted">None.</td></tr>'}</tbody></table></div>`, { wide: true });
+    const get = (id) => list.find(d => d.id === id);
+    m.root.onclick = (e) => { const t = e.target; if (t.dataset.wa) Receipt.whatsapp(get(t.dataset.wa)); if (t.dataset.em) Receipt.email(get(t.dataset.em)); if (t.dataset.pr) Receipt.print([get(t.dataset.pr)], { duplicate: true }); };
+    $('#el-print').onclick = () => list.length && Receipt.print(list, { duplicate: true });
+    $('#el-csv').onclick = () => U.download('80G-receipts.csv', U.toCSV([['Receipt No', 'Date', 'Donor', 'Mobile', 'Email', 'PAN', 'Address', 'Mode', 'Amount'], ...list.map(d => [d.receiptNo, d.date, d.name, d.mobile, d.email, d.pan, d.address, d.mode, d.amount])]));
+  }
+
   function settings(el) {
     if (!can('settings')) return denied(el);
     const s = S();
@@ -706,7 +721,7 @@ const V = (() => {
       <div class="card"><h3>Trust details (printed on receipts)</h3><div class="grid g2">
         ${f('trustName', 'Trust name')}${f('regdSuffix', 'Suffix (e.g. (Regd.))')}${f('regdNo', 'Registration No.')}${f('contact', 'Contact line')}</div>
         ${f('address', 'Address')}
-        <div class="grid g3">${f('pan', 'Trust PAN (optional)')}${f('exemption80G', '80G registration no. (optional)')}${f('receiptPrefix', 'Receipt number prefix', 'maxlength="10"')}</div>
+        <div class="grid g3">${f('receiptPrefix', 'Receipt number prefix', 'maxlength="10"')}</div>
         <div class="grid g2">${f('bankAc', 'Bank A/C No.')}${f('ifsc', 'IFSC')}${f('bankName', 'A/C Name')}${f('bankBranch', 'Bank & Branch')}</div>
         ${f('note1', 'Footer note (red)')}${f('note2', 'Footer note 2')}
         <div class="row" style="align-items:flex-start">${img('logo', 'Logo', 'assets/logo.png')}${img('qrPay', 'Payment QR', 'assets/qr-payment.png')}${img('qrVisit', 'Visit QR', 'assets/qr-visit.png')}</div></div>
@@ -717,9 +732,24 @@ const V = (() => {
         <label>Auto sign-out after inactivity (minutes)<input type="number" min="2" max="120" name="sessionMinutes" value="${esc(s.sessionMinutes)}"></label>
         <label>Cashiers may back-date receipts by (days)<input type="number" min="0" max="60" name="backdateDays" value="${esc(s.backdateDays)}"></label>
         ${f('bookingPrefix', 'Booking number prefix', 'maxlength="10"')}</div></div>
+      <div class="card" id="st-tax"><h3>Tax registrations – PAN &amp; 80G</h3>
+        <p class="small muted">Receipts show the PAN only once it is allotted, and the 80G line only for donations dated within the approval's validity. When the approval comes, enter it here: every receipt in the validity period (old ones too) then prints and shares with the 80G details.</p>
+        <div class="grid g4"><label>PAN status<select name="panStatus">${popts([['pending', 'Applied – under process'], ['allotted', 'Allotted']], s.panStatus)}</select></label>
+          ${f('pan', 'Trust PAN', 'maxlength="10" style="text-transform:uppercase"')}
+          <label>80G status<select name="g80Status">${popts([['none', 'Not applied'], ['applied', 'Applied – under process'], ['approved', 'Approved']], s.g80Status)}</select></label>
+          ${f('g80Applied', 'Applied on', 'type="date"')}</div>
+        <div class="grid g4">${f('g80Urn', '80G Unique Registration No. (URN)', 'maxlength="30" style="text-transform:uppercase"')}${f('g80Date', 'Approval date', 'type="date"')}${f('g80From', 'Valid from', 'type="date"')}${f('g80To', 'Valid up to', 'type="date"')}</div>
+        <div id="st-tax-info" class="small"></div></div>
       <div class="card"><h3>Lists</h3><div class="grid g4">${ta('donationPurposes', 'Donation purposes')}${ta('modes', 'Payment modes')}${ta('incomeCategories', 'Income categories')}${ta('expenseCategories', 'Expense categories')}</div></div>
       <div class="row" style="justify-content:flex-end"><button class="btn primary">Save settings</button></div></form>
       <div class="card" style="margin-top:16px"><div class="card-head"><h3>Venues &amp; Pujas (for the booking calendar)</h3><div class="spacer"></div>${db().bookings.length ? '' : '<button class="btn" id="rs-official">Load official rate list</button>'}<button class="btn primary" id="rs-add">+ Add venue / puja</button></div><div id="rs-list"></div></div>`;
+    const taxInfo = () => {
+      const el80 = activeDonations().filter(d => Receipt.tax(d).eligible);
+      $('#st-tax-info').innerHTML = `<p>On receipts now: PAN <b>${s.panStatus === 'allotted' && s.pan ? esc(s.pan) : 'not printed (under process)'}</b> · 80G <b>${s.g80Status === 'approved' ? 'printed for ' + el80.length + ' receipt(s) in the validity period' : s.g80Status === 'applied' ? 'not printed (approval under process)' : 'not printed'}</b>
+        ${s.g80Status === 'approved' && el80.length ? ' <button type="button" class="btn sm" id="st-80g-list">Reprint / resend these receipts</button>' : ''}</p>`;
+      $('#st-80g-list') && ($('#st-80g-list').onclick = eligibleReceipts);
+    };
+    taxInfo();
     Bookings.resourceList($('#rs-list'));
     $('#rs-add').onclick = () => Bookings.editResource(null, () => settings(el));
     $('#rs-official') && ($('#rs-official').onclick = async () => {
@@ -738,7 +768,15 @@ const V = (() => {
       for (const k of ['openingCash', 'openingBank']) x[k] = round2(x[k]);
       x.sessionMinutes = Math.min(120, Math.max(2, Number(x.sessionMinutes) || 15)); x.backdateDays = Math.max(0, Number(x.backdateDays) || 0);
       if (!x.trustName || !x.receiptPrefix) return toast('Trust name and receipt prefix are required.', 'bad');
-      Object.assign(s, x); await Store.commit('SETTINGS_SAVE', 'Settings updated'); App.brand(); toast('Settings saved', 'ok');
+      x.pan = String(x.pan || '').toUpperCase().trim(); x.g80Urn = String(x.g80Urn || '').toUpperCase().trim();
+      if (x.pan && !/^[A-Z]{5}\d{4}[A-Z]$/.test(x.pan)) return toast('Trust PAN must look like ABCDE1234F.', 'bad');
+      if (x.panStatus === 'allotted' && !x.pan) return toast('Enter the PAN that was allotted.', 'bad');
+      if (x.g80Status === 'approved' && !x.g80Urn) return toast('Enter the 80G URN from the approval order.', 'bad');
+      if (x.g80Status === 'approved' && !x.g80From) return toast('Enter the date from which the 80G approval is valid.', 'bad');
+      if (x.g80From && x.g80To && x.g80To < x.g80From) return toast('80G “valid up to” is before “valid from”.', 'bad');
+      const taxChanged = ['pan', 'panStatus', 'g80Status', 'g80Urn', 'g80From', 'g80To'].some(k => String(s[k] || '') !== String(x[k] || ''));
+      Object.assign(s, x); await Store.commit('SETTINGS_SAVE', 'Settings updated' + (taxChanged ? ` · PAN ${s.panStatus} ${s.pan} · 80G ${s.g80Status} ${s.g80Urn} ${s.g80From}..${s.g80To}` : '')); App.brand(); toast('Settings saved', 'ok');
+      taxInfo(); if (taxChanged && s.g80Status === 'approved') eligibleReceipts();
     };
   }
 

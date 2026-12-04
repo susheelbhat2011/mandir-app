@@ -3,7 +3,22 @@
 const Receipt = (() => {
   const { esc, fmtDate, inr, amountInWords } = U;
 
+  /** PAN / 80G lines for a donation, from the current registration status in Settings.
+   *  80G text is printed only when the approval is in force on the donation date, so receipts update
+   *  automatically once the approval arrives (reprint / resend them from Settings › Tax registrations). */
+  function tax(d) {
+    const s = Store.db.settings;
+    const pan = s.panStatus === 'allotted' && s.pan ? s.pan : '';
+    let g80 = '', eligible = false;
+    if (s.g80Status === 'approved' && s.g80Urn && (!s.g80From || d.date >= s.g80From) && (!s.g80To || d.date <= s.g80To)) {
+      if (/^cash$/i.test(d.mode) && Number(d.amount) > 2000) g80 = 'Cash donation above ₹2,000 – not eligible for deduction u/s 80G.';
+      else { eligible = true; g80 = `Donation eligible for deduction u/s 80G of the Income Tax Act, 1961 vide URN ${s.g80Urn}${s.g80From || s.g80To ? ` (valid ${s.g80From ? 'from ' + fmtDate(s.g80From) : ''}${s.g80To ? ' to ' + fmtDate(s.g80To) : ''})` : ''}.${d.pan ? ' Donor PAN: ' + d.pan + '.' : ''}`; }
+    }
+    return { pan, g80, eligible };
+  }
+
   function html(d, { duplicate = false } = {}) {
+    const tx = tax(d);
     const s = Store.db.settings;
     const logo = s.logo || 'assets/logo.png', qrPay = s.qrPay || 'assets/qr-payment.png', qrVisit = s.qrVisit || 'assets/qr-visit.png';
     const isCheque = /cheque|draft/i.test(d.mode);
@@ -21,7 +36,7 @@ const Receipt = (() => {
           <div>${esc(s.address)}</div>
           <div style="font-family:Georgia,serif;font-size:14pt;font-weight:700">Regd. No.: ${esc(s.regdNo)}</div>
           <div style="font-size:11pt">Contact: ${esc(s.contact)}</div>
-          ${s.pan ? `<div style="font-size:9.5pt">PAN: ${esc(s.pan)}${s.exemption80G ? ' · 80G: ' + esc(s.exemption80G) : ''}</div>` : ''}
+          ${tx.pan ? `<div style="font-size:9.5pt">PAN: ${esc(tx.pan)}${s.g80Status === 'approved' && s.g80Urn ? ' · 80G URN: ' + esc(s.g80Urn) : ''}</div>` : ''}
         </div>
         <div class="r-qr">QR CODE FOR PAYMENT<img src="${esc(qrPay)}" alt=""></div>
       </div>
@@ -47,7 +62,7 @@ const Receipt = (() => {
           <div class="by">Received by: ${esc(d.createdByName || '')}</div>Signature of Recipient</div>
         <div class="scan">Scan to Visit ${esc(s.trustName.replace(/ Trust$/i, ''))}<img src="${esc(qrVisit)}" alt=""></div>
       </div>
-      <div class="r-note"><div class="red">${esc(s.note1)}</div><div>${esc(s.note2)}</div></div>
+      <div class="r-note">${tx.g80 ? `<div style="font-weight:700">${esc(tx.g80)}</div>` : ''}<div class="red">${esc(s.note1)}</div><div>${esc(s.note2)}</div></div>
       <div class="meta">Computer-generated receipt · ${esc(d.receiptNo)} · ${esc(U.fmtDT(d.createdAt))}</div>
     </div>`;
   }
@@ -63,10 +78,10 @@ const Receipt = (() => {
 
   function shareText(d) {
     const s = Store.db.settings;
-    return `🙏 ${s.trustName}\nReceipt No: ${d.receiptNo}\nDate: ${fmtDate(d.date)}\nReceived with thanks from ${d.name} the sum of ${inr(d.amount)} (${d.amountWords}) by ${d.mode}${d.chequeNo ? ' No. ' + d.chequeNo : ''} on account of ${d.purpose}.\n${/cheque|draft/i.test(d.mode) ? s.note2 + '\n' : ''}Thank you for your generous support.`;
+    return `🙏 ${s.trustName}\nReceipt No: ${d.receiptNo}\nDate: ${fmtDate(d.date)}\nReceived with thanks from ${d.name} the sum of ${inr(d.amount)} (${d.amountWords}) by ${d.mode}${d.chequeNo ? ' No. ' + d.chequeNo : ''} on account of ${d.purpose}.\n${tax(d).g80 ? tax(d).g80 + '\n' : ''}${/cheque|draft/i.test(d.mode) ? s.note2 + '\n' : ''}Thank you for your generous support.`;
   }
   function whatsapp(d) { if (!d.mobile) return U.toast('No mobile number on this receipt.', 'bad'); window.open('https://wa.me/91' + d.mobile + '?text=' + encodeURIComponent(shareText(d)), '_blank', 'noopener'); }
   function email(d) { if (!d.email) return U.toast('No email on this receipt.', 'bad'); location.href = 'mailto:' + encodeURIComponent(d.email) + '?subject=' + encodeURIComponent('Donation Receipt ' + d.receiptNo + ' – ' + Store.db.settings.trustName) + '&body=' + encodeURIComponent(shareText(d)); }
 
-  return { html, print, whatsapp, email, shareText };
+  return { html, print, whatsapp, email, shareText, tax };
 })();

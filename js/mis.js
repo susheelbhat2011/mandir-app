@@ -140,12 +140,12 @@ const MIS = (() => {
     $('#st-print').onclick = () => {
       cur = draw(); const s = S(); const a = $('#print-area'); a.className = 'report';
       a.innerHTML = `<div style="text-align:center"><img src="${esc(s.logo || 'assets/logo.png')}" style="width:60px"><h2 style="color:#c00;margin:4px 0">${esc(s.trustName)} ${esc(s.regdSuffix || '')}</h2>
-        <div>${esc(s.address)}</div><div>Regd. No.: ${esc(s.regdNo)}${s.pan ? ' · PAN: ' + esc(s.pan) : ''}${s.exemption80G ? ' · 80G: ' + esc(s.exemption80G) : ''}</div>
+        <div>${esc(s.address)}</div><div>Regd. No.: ${esc(s.regdNo)}${s.panStatus === 'allotted' && s.pan ? ' · PAN: ' + esc(s.pan) : ''}${s.g80Status === 'approved' && s.g80Urn ? ' · 80G URN: ' + esc(s.g80Urn) : ''}</div>
         <h3 style="margin-top:14px;text-decoration:underline">STATEMENT OF DONATIONS ${cur.f ? '– FINANCIAL YEAR ' + esc(cur.f) : ''}</h3></div>
         <p><b>${esc(dv.name || (cur.list[0] || {}).name || '')}</b><br>${esc(dv.address || '')}<br>Mobile: ${esc(mobile)}${dv.pan ? ' · PAN: ' + esc(dv.pan) : ''}</p>
         <p>We gratefully acknowledge the following donations received from you:</p>` +
         V.reportTable({ title: '', head: ['Receipt No.', 'Date', 'Purpose', 'Mode', 'Ref', 'Amount'], rows: [...cur.list.map(d => [d.receiptNo, fmtDate(d.date), d.purpose, d.mode, d.chequeNo || d.upiRef || '', d.amount]), ['Total', '', '', '', '', cur.tot]] }) +
-        `<p>Total: <b>${inr(cur.tot, 2)}</b> (${esc(U.amountInWords(cur.tot))})</p><p class="small">Cash donations above ₹2,000 are not eligible for deduction u/s 80G.</p>
+        `<p>Total: <b>${inr(cur.tot, 2)}</b> (${esc(U.amountInWords(cur.tot))})</p>${(() => { const el = cur.list.filter(d => Receipt.tax(d).eligible); return el.length ? `<p>Of this, <b>${inr(sum(el, d => d.amount), 2)}</b> is eligible for deduction u/s 80G of the Income Tax Act, 1961 vide URN ${esc(s.g80Urn)}.</p>` : ''; })()}<p class="small">Cash donations above ₹2,000 are not eligible for deduction u/s 80G.</p>
         <div style="text-align:right;margin-top:40px"><b style="color:#c00">For ${esc(s.trustName)}</b><br><br><br>Authorised Signatory</div><p class="small">Statement generated on ${esc(fmtDate(today()))}</p>`;
       window.print();
     };
@@ -158,7 +158,7 @@ const MIS = (() => {
     el.innerHTML = `<div class="card-head"><h2>Expense Analysis &amp; Comparison</h2><div class="spacer"></div>
         ${can('accounts') ? '<button class="btn" id="ex-budget">Set annual budgets</button>' : ''}<button class="btn" id="ex-csv">Export CSV</button><button class="btn" id="ex-print">Print</button></div>
       <div class="card"><div class="toolbar"><b>Period</b>${V.periodPicker('ex')}
-        <b>Compare with</b><select id="ex-cmp"><option value="prev">Previous period (same length)</option><option value="lastyear" selected>Same period last year</option><option value="custom">Custom…</option></select>
+        <b>Compare with</b><select id="ex-cmp"><option value="prev">Previous period (same length)</option><option value="lastyear" selected>Same period last year</option><option value="custom">Custom…</option>${Audited.years().map(y => `<option value="aud:${y}">Audited accounts FY ${y}</option>`).join('')}</select>
         <input type="date" id="ex-cfrom"><input type="date" id="ex-cto"></div></div>
       <div class="kpis" id="ex-kpis"></div>
       <div class="grid g2"><div class="card"><h3>Category-wise: this period vs comparison</h3><div class="chart" id="ex-ch-cat"></div></div>
@@ -171,9 +171,10 @@ const MIS = (() => {
       cmpUI();
       let { from, to } = per(); to = to || td; from = from || (db().transactions.reduce((a, t) => t.date < a ? t.date : a, to));
       const c = $('#ex-cmp').value; let cf, ct;
-      if (c === 'prev') [cf, ct] = prevRange(from, to); else if (c === 'lastyear') { cf = yearBack(from); ct = yearBack(to); } else { cf = $('#ex-cfrom').value; ct = $('#ex-cto').value; }
+      const aud = c.startsWith('aud:') ? Store.db.settings.audited[c.slice(4)] : null;
+      if (aud) { cf = aud.from; ct = aud.to; } else if (c === 'prev') [cf, ct] = prevRange(from, to); else if (c === 'lastyear') { cf = yearBack(from); ct = yearBack(to); } else { cf = $('#ex-cfrom').value; ct = $('#ex-cto').value; }
       if (c !== 'custom') { $('#ex-cfrom').value = cf; $('#ex-cto').value = ct; }
-      const A = V.ledger(from, to), B = cf && ct ? V.ledger(cf, ct) : [];
+      const A = V.ledger(from, to), B = aud ? Audited.asLedger(c.slice(4)) : cf && ct ? V.ledger(cf, ct) : [];
       const exA = A.filter(e => e.type === 'expense'), exB = B.filter(e => e.type === 'expense');
       const incA = sum(A.filter(e => e.type === 'income'), e => e.amount), incB = sum(B.filter(e => e.type === 'income'), e => e.amount);
       const tA = sum(exA, e => e.amount), tB = sum(exB, e => e.amount);
@@ -185,7 +186,7 @@ const MIS = (() => {
       const budgets = s.expenseBudgets || {};
       const days = Math.round((U.parseISO(to) - U.parseISO(from)) / 864e5) + 1;
       const budTot = sum(Object.values(budgets)) * days / 365;
-      const lbl = `${fmtDate(from)} – ${fmtDate(to)}`, clbl = cf ? `${fmtDate(cf)} – ${fmtDate(ct)}` : '–';
+      const lbl = `${fmtDate(from)} – ${fmtDate(to)}`, clbl = aud ? `Audited FY ${aud.fy}` : cf ? `${fmtDate(cf)} – ${fmtDate(ct)}` : '–';
       $('#ex-kpis').innerHTML = kpi('Expenses – this period', inr(tA), esc(lbl), 'alert') + kpi('Expenses – comparison', inr(tB), esc(clbl))
         + kpi('Change in expenses', (tA - tB >= 0 ? '+' : '') + inr(tA - tB), tB ? pctTxt(pct(tA - tB, tB)) : 'no comparison data', tA > tB ? 'alert' : 'good')
         + kpi('Income – this period', inr(incA), incB ? `vs ${inr(incB)} (${pctTxt(pct(incA - incB, incB))})` : 'no income in comparison period', 'good')
