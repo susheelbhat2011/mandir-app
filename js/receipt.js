@@ -58,14 +58,14 @@ const Receipt = (() => {
         <div class="rt">RECEIPT</div>
         <div class="line" style="margin:0">Date: <span class="fill-in">${esc(fmtDate(d.date))}</span></div>
       </div>
-      <div class="line">Received with thanks from Mr./Ms. ${fi(d.name, 48)}</div>
-      <div class="line">Address ${fi(d.address, 42)} Mob.: <span class="fill-in" style="flex:0 0 38mm">${esc(d.mobile || '')}</span></div>
-      <div class="line">the sum of Rupees (in words) ${fi(d.amountWords || amountInWords(d.amount), 50)}</div>
+      <div class="line">Received with thanks from Mr./Ms. ${fi(d.name, 60)}</div>
+      <div class="line">Address ${fi(d.address, 52)} Mob.: <span class="fill-in" style="flex:0 0 38mm">${esc(d.mobile || '')}</span></div>
+      <div class="line">the sum of Rupees (in words) ${fi(d.amountWords || amountInWords(d.amount), 62)}</div>
       ${isCheque ? `<div class="line">by ${esc(/draft|\bd\.?d\b/i.test(d.mode) ? 'Demand Draft' : 'Cheque')} No. ${fi(d.chequeNo, 10, 'flex:0 0 30mm')}
         dated ${fi(fmtDate(d.chequeDate), 10, 'flex:0 0 30mm')}
-        drawn on ${fi(d.bankDrawn, 26)}</div>`
-      : `<div class="line">by Cash/UPI/Cheque No. ${fi(instrText, 52)}</div>`}
-      <div class="line">on account of ${fi(onAccount(d), 70)}</div>
+        drawn on ${fi(d.bankDrawn, 32)}</div>`
+      : `<div class="line">by Cash/UPI/Cheque No. ${fi(instrText, 64)}</div>`}
+      <div class="line">on account of ${fi(onAccount(d), 85)}</div>
       <div class="r-foot">
         <div>
           <div class="amt-box"><div class="rs">₹</div><div class="val">${esc(Number(d.amount).toLocaleString('en-IN', { minimumFractionDigits: 2 }))}</div></div>

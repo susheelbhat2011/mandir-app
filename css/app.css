@@ -144,7 +144,7 @@ tr.void td{color:#999;text-decoration:line-through}
 .receipt .r-mid{display:flex;justify-content:space-between;align-items:flex-end;margin:2mm 0}
 .receipt .r-mid .rt{font-weight:800;font-size:16pt;text-decoration:underline}
 .receipt .line{display:flex;align-items:baseline;gap:2mm;margin:2.2mm 0;font-weight:600}
-.receipt .fill-in{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border-bottom:1px dotted #000;font-weight:400;padding:0 2mm;min-height:1.2em;font-family:"Segoe Print","Comic Sans MS",cursive,sans-serif;color:#0a2a8a}
+.receipt .fill-in{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border-bottom:1px dotted #000;font-weight:400;padding:0 2mm;min-height:1.2em;font-family:Calibri,"Segoe UI",Arial,sans-serif;color:#0a2a8a}
 .receipt .r-foot{display:flex;justify-content:space-between;align-items:flex-end;gap:4mm;margin-top:2mm}
 .receipt .amt-box{display:flex;border:2px solid #000;width:62mm;height:13mm}
 .receipt .amt-box .rs{background:#000;color:#fff;font-size:20pt;width:13mm;display:flex;align-items:center;justify-content:center}
