@@ -205,3 +205,5 @@ tr.void td{color:#999;text-decoration:line-through}
 
 .cloud-chip{font-size:12px;padding:4px 10px;border-radius:20px;text-decoration:none;white-space:nowrap;margin-right:6px}
 .cloud-chip.ok{background:#e6f4ea;color:#0b6b2a}.cloud-chip.syncing{background:#eef4fd;color:#1c5fb0}.cloud-chip.offline{background:#fdecea;color:#a51d1d}
+
+.receipt .fill-in.wrap{white-space:normal;overflow:visible;text-overflow:clip;line-height:1.3}

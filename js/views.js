@@ -191,6 +191,9 @@ const V = (() => {
     if (!booking) { if (params.amount) pre.amount = params.amount; if (params.mobile) pre.mobile = params.mobile; }
     const stmtLink = params.stmt && params.line ? { stmt: params.stmt, line: params.line } : null;
     const res = booking && db().resources.find(r => r.id === booking.resourceId);
+    // remarks start with the "on account of" choice (plus the booking details); the user adds any other remark after it
+    const autoRemark = (p) => p + (booking ? ` – ${res ? res.name + ', ' : ''}${fmtDate(booking.date)}${booking.slot ? ' (' + booking.slot + ')' : ''}, Booking ${booking.bookingNo}` : '');
+    const remark0 = autoRemark(pre.purpose || s.donationPurposes[0]);
     el.innerHTML = `<h2>${booking ? 'Booking Payment' : 'New Donation'}</h2>
       ${stmtLink ? '<div class="warnbox">Creating a receipt for an unmatched bank / Paytm entry – it will be linked automatically when saved.</div>' : ''}${booking ? `<div class="warnbox">Payment for booking <b>${esc(booking.bookingNo)}</b> – ${esc(res && res.name)} on ${esc(fmtDate(booking.date))} (${esc(booking.slot)}). Balance due: <b>${inr(bookingFinance(booking).pending)}</b></div>` : ''}
       <form id="don-form" class="card" autocomplete="off" novalidate>
@@ -215,7 +218,8 @@ const V = (() => {
         <div class="grid g3 hidden" id="ref-fields">
           <label>UPI / UTR / Transaction ref. *<input name="upiRef" maxlength="40" value="${esc(params.ref || '')}"></label>
         </div>
-        <label>Remarks (printed after purpose)<input name="remarks" maxlength="120" placeholder="e.g. In memory of …"></label>
+        <label>Remarks – printed on the receipt as “on account of”<input name="remarks" id="f-remarks" maxlength="200" value="${esc(remark0)}" placeholder="e.g. Annadaan – in memory of …">
+          <span class="small muted" style="font-weight:400">Filled in from <b>On account of</b>. Type any other remark after it, e.g. “ – in memory of Late Sh. …”.</span></label>
         <div id="don-warn"></div>
         <div class="row" style="justify-content:flex-end"><button type="reset" class="btn">Clear</button><button class="btn primary" type="submit" id="don-save">Save &amp; Generate Receipt</button></div>
       </form>`;
@@ -247,8 +251,16 @@ const V = (() => {
       $('#don-warn').innerHTML = w.length ? `<div class="warnbox">${w.join('<br>')}</div>` : '';
     };
     amt.oninput = words; mode.onchange = modeUI; modeUI(); words();
+    const rem = $('#f-remarks'); let auto = remark0;
+    f.purpose.addEventListener('change', () => {
+      const nx = autoRemark(f.purpose.value), v = rem.value;
+      if (!v.trim()) rem.value = nx;
+      else if (v.startsWith(auto)) rem.value = nx + v.slice(auto.length);
+      else rem.value = nx + ' – ' + v.replace(/^\s*[–-]\s*/, '');
+      auto = nx;
+    });
     if (pre.mobile) lookup();
-    f.addEventListener('reset', () => setTimeout(() => { $('#lookup-status').innerHTML = ''; modeUI(); words(); }, 0));
+    f.addEventListener('reset', () => setTimeout(() => { $('#lookup-status').innerHTML = ''; auto = remark0; modeUI(); words(); }, 0));
     f.addEventListener('submit', async (e) => {
       e.preventDefault();
       const btn = $('#don-save'); if (btn.disabled) return;
@@ -268,7 +280,7 @@ const V = (() => {
           mobile: x.mobile, name: devotee.name, address: devotee.address, city: devotee.city, state: devotee.state, pin: devotee.pin, email: x.email || '', pan: x.pan || '', bankNote: x.bankNote || '', amount: x.amount, amountWords: U.amountInWords(x.amount),
           mode: x.mode, chequeNo: /cheque|draft/i.test(x.mode) ? x.chequeNo : '', chequeDate: /cheque|draft/i.test(x.mode) ? x.chequeDate : '',
           bankDrawn: /cheque|draft/i.test(x.mode) ? x.bankDrawn : '', upiRef: /upi|transfer|neft|card/i.test(x.mode) ? x.upiRef : '',
-          purpose: x.purpose, remarks: x.remarks, status: 'active', chequeStatus: /cheque|draft/i.test(x.mode) ? 'pending' : null,
+          purpose: x.purpose, remarks: (x.remarks || '').trim(), status: 'active', chequeStatus: /cheque|draft/i.test(x.mode) ? 'pending' : null,
           bookingId: booking ? booking.id : null, createdBy: Store.session.username, createdByName: Store.session.name, createdAt: Date.now(), printCount: 0,
         };
         db().donations.push(d);
@@ -334,13 +346,15 @@ const V = (() => {
     const m = modal(`<div class="card-head"><h3>Receipt ${esc(d.receiptNo)}</h3>${d.status === 'void' ? '<span class="badge bad">CANCELLED</span>' : ''}</div>
       <div class="receipt-preview"><div id="rp">${Receipt.html(d, { duplicate: !fresh && d.printCount > 0 })}</div></div>
       <div class="row" style="justify-content:flex-end;margin-top:12px">
-        <button class="btn" id="r-wa">WhatsApp</button><button class="btn" id="r-mail">Email</button>
+        <button class="btn" id="r-wa">WhatsApp (image)</button><button class="btn" id="r-mail">Email (image)</button><button class="btn" id="r-img">⬇ Image</button>
         <button class="btn primary" id="r-print">🖨 Print${!fresh && d.printCount > 0 ? ' duplicate' : ''}</button></div>
       <p class="small muted">Tip: to save as PDF, choose “Save as PDF” in the print dialog. Paper: A5 landscape (or A4).</p>`, { wide: true });
     const fit = () => { const box = $('.receipt-preview'); const r = $('#rp .receipt'); if (!box || !r) return; const sc = Math.min(1, (box.clientWidth - 20) / r.offsetWidth); r.style.transform = `scale(${sc})`; $('#rp').style.height = (r.offsetHeight * sc) + 'px'; };
     setTimeout(fit, 30);
     $('#r-wa').onclick = () => Receipt.whatsapp(d);
     $('#r-mail').onclick = () => Receipt.email(d);
+    $('#r-img').onclick = () => Receipt.saveImage(d);
+    setTimeout(() => Receipt.image(d).catch(() => {}), 400); // prepare the image now, so sharing is instant
     $('#r-print').onclick = async () => {
       const dupPrint = d.printCount > 0;
       Receipt.print([d], { duplicate: dupPrint });
