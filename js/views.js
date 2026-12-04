@@ -35,9 +35,10 @@ const V = (() => {
     if (has('pan')) o.pan = String(x.pan).toUpperCase().trim();
     if (has('email')) o.email = String(x.email).trim().toLowerCase();
     for (const k of ['type', 'memberNo', 'dob', 'notes']) if (has(k)) o[k] = String(x[k]).trim();
+    if (has('waMobile')) o.waMobile = U.cleanMobile(x.waMobile);
     return o;
   }
-  const PERSON_KEYS = ['title', 'firstName', 'lastName', 'addr1', 'addr2', 'city', 'state', 'pin', 'pan', 'email', 'type', 'memberNo', 'dob', 'notes'];
+  const PERSON_KEYS = ['title', 'firstName', 'lastName', 'addr1', 'addr2', 'city', 'state', 'pin', 'pan', 'email', 'type', 'memberNo', 'dob', 'notes', 'waMobile'];
   /** Create or update a devotee by mobile. Only non-empty incoming values overwrite. Returns devotee. */
   function upsertDevotee(x, { overwrite = true } = {}) {
     const mobile = U.cleanMobile(x.mobile); const n = normPerson(x);
@@ -277,7 +278,7 @@ const V = (() => {
         const { devotee, changes } = upsertDevotee(x);
         let d = {
           id: U.uid(), receiptNo: Store.nextNo('R', x.date), fy: fy(x.date), date: x.date, devoteeId: devotee.id,
-          mobile: x.mobile, name: devotee.name, address: devotee.address, city: devotee.city, state: devotee.state, pin: devotee.pin, email: x.email || '', pan: x.pan || '', bankNote: x.bankNote || '', amount: x.amount, amountWords: U.amountInWords(x.amount),
+          mobile: x.mobile, name: devotee.name, address: devotee.address, city: devotee.city, state: devotee.state, pin: devotee.pin, email: x.email || '', pan: x.pan || '', waMobile: devotee.waMobile || '', bankNote: x.bankNote || '', amount: x.amount, amountWords: U.amountInWords(x.amount),
           mode: x.mode, chequeNo: /cheque|draft/i.test(x.mode) ? x.chequeNo : '', chequeDate: /cheque|draft/i.test(x.mode) ? x.chequeDate : '',
           bankDrawn: /cheque|draft/i.test(x.mode) ? x.bankDrawn : '', upiRef: /upi|transfer|neft|card/i.test(x.mode) ? x.upiRef : '',
           purpose: x.purpose, remarks: (x.remarks || '').trim(), status: 'active', chequeStatus: /cheque|draft/i.test(x.mode) ? 'pending' : null,
@@ -306,11 +307,12 @@ const V = (() => {
         <label>State<input name="state" maxlength="50" value="${esc(p.state || '')}" list="dl-states"></label>
         <label>Postal code<input name="pin" inputmode="numeric" maxlength="6" value="${esc(p.pin || '')}"></label>
         <label>PAN No.<input name="pan" maxlength="10" style="text-transform:uppercase" value="${esc(p.pan || '')}"></label></div>
-      <label>Email ID<input name="email" type="email" maxlength="100" value="${esc(p.email || '')}"></label>
+      <div class="grid g2"><label>Email ID<input name="email" type="email" maxlength="100" value="${esc(p.email || '')}"></label>
+        <label>WhatsApp no. <span class="small muted" style="font-weight:400">(only if the mobile is not on WhatsApp)</span><input name="waMobile" inputmode="numeric" maxlength="14" value="${esc(p.waMobile || '')}" placeholder="receipts are sent here on WhatsApp"></label></div>
       <datalist id="dl-states">${STATES.map(x => `<option value="${esc(x)}">`).join('')}</datalist>
       <datalist id="dl-cities">${[...new Set(['Gurugram', 'New Delhi', 'Delhi', 'Faridabad', 'Noida', 'Ghaziabad', ...db().devotees.map(d => d.city).filter(Boolean)])].slice(0, 200).map(x => `<option value="${esc(x)}">`).join('')}</datalist>`;
   }
-  function fillPerson(f, d) { for (const k of ['title', 'firstName', 'lastName', 'addr1', 'addr2', 'city', 'state', 'pin', 'pan', 'email']) if (f[k]) f[k].value = d[k] || ''; }
+  function fillPerson(f, d) { for (const k of ['title', 'firstName', 'lastName', 'addr1', 'addr2', 'city', 'state', 'pin', 'pan', 'email', 'waMobile']) if (f[k]) f[k].value = d[k] || ''; }
   function validateDonation(x) {
     const td = today();
     if (!U.isMobile(x.mobile)) return 'Enter a valid 10-digit mobile number.';
@@ -318,6 +320,7 @@ const V = (() => {
     if (x.pin && !/^\d{6}$/.test(x.pin)) return 'Postal code must be 6 digits.';
     if (!U.isEmail(x.email)) return 'Email address looks wrong.';
     if (x.pan && !U.isPAN(x.pan)) return 'PAN should look like ABCDE1234F.';
+    if (x.waMobile && !U.isMobile(x.waMobile)) return 'WhatsApp number must be a valid 10-digit mobile (or leave it empty).';
     if (!x.date || x.date > td) return 'Date cannot be in the future.';
     const minD = U.addDays(td, -(can('backdate') ? 3650 : Number(S().backdateDays) || 0));
     if (x.date < minD) return 'You are not allowed to issue receipts this far back-dated. Ask an accountant/admin.';
@@ -346,7 +349,7 @@ const V = (() => {
     const m = modal(`<div class="card-head"><h3>Receipt ${esc(d.receiptNo)}</h3>${d.status === 'void' ? '<span class="badge bad">CANCELLED</span>' : ''}</div>
       <div class="receipt-preview"><div id="rp">${Receipt.html(d, { duplicate: !fresh && d.printCount > 0 })}</div></div>
       <div class="row" style="justify-content:flex-end;margin-top:12px">
-        <button class="btn" id="r-wa">WhatsApp (image)</button><button class="btn" id="r-mail">Email (image)</button><button class="btn" id="r-other">📤 Send to another number / email</button><button class="btn" id="r-img">⬇ Image</button>
+        <button class="btn" id="r-wa">WhatsApp (image)${Receipt.waTarget(d).to && Receipt.waTarget(d).to !== d.mobile ? ' → ' + esc(Receipt.waTarget(d).to) : ''}</button><button class="btn sm ghost" id="r-nowa" title="The number is not on WhatsApp – send to another number">Not on WhatsApp?</button><button class="btn" id="r-mail">Email (image)</button><button class="btn" id="r-other">📤 Send to another number / email</button><button class="btn" id="r-img">⬇ Image</button>
         <button class="btn primary" id="r-print">🖨 Print${!fresh && d.printCount > 0 ? ' duplicate' : ''}</button></div>
       <div class="small" id="r-sent" style="margin-top:8px">${Receipt.sentHTML(d)}</div>
       <p class="small muted">Tip: to save as PDF, choose “Save as PDF” in the print dialog. Paper: A5 landscape (or A4).</p>`, { wide: true });
@@ -355,6 +358,7 @@ const V = (() => {
     $('#r-wa').onclick = () => Receipt.whatsapp(d);
     $('#r-mail').onclick = () => Receipt.email(d);
     $('#r-img').onclick = () => Receipt.saveImage(d);
+    $('#r-nowa').onclick = () => Receipt.notOnWhatsApp(d);
     $('#r-other').onclick = () => Receipt.pick(d, d.mobile || !d.email ? 'wa' : 'mail');
     setTimeout(() => Receipt.image(d).catch(() => {}), 400); // prepare the image now, so sharing is instant
     $('#r-print').onclick = async () => {
@@ -470,6 +474,7 @@ const V = (() => {
       if (x.pin && !/^\d{6}$/.test(x.pin)) return toast('Postal code must be 6 digits.', 'bad');
       if (!U.isEmail(x.email)) return toast('Invalid email.', 'bad');
       if (x.pan && !U.isPAN(x.pan)) return toast('Invalid PAN.', 'bad');
+      if (x.waMobile && !U.isMobile(x.waMobile)) return toast('WhatsApp number must be a valid 10-digit mobile (or empty).', 'bad');
       if (isNew && findDevotee(x.mobile)) return toast('A devotee with this mobile already exists.', 'bad');
       if (isNew) upsertDevotee(x);
       else { const n = normPerson(x); for (const k of PERSON_KEYS) d[k] = n[k] !== undefined ? n[k] : ''; d.name = composeName(d); d.address = composeAddress(d); d.updatedAt = Date.now(); }

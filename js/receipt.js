@@ -144,12 +144,45 @@ const Receipt = (() => {
   const sends = (d) => (Store.db.sendLog || []).filter(x => x.donationId === d.id).sort((a, b) => b.at - a.at);
   function sentHTML(d) {
     const l = sends(d); if (!l.length) return '<span class="muted">Not sent yet.</span>';
-    return '<b>Sent:</b> ' + l.map(x => `${esc(x.via)} → ${esc(x.to)}${x.other ? ` <span class="badge info">other${x.toName ? ': ' + esc(x.toName) : ''}</span>` : ''} <span class="muted">(${esc(U.fmtDT(x.at))}, ${esc(x.byName || x.by)})</span>`).join(' · ');
+    return '<b>Sent:</b> ' + l.map(x => `${esc(x.via)} → ${esc(x.to)}${x.other || x.toName ? ` <span class="badge info">${x.other ? 'other' : ''}${x.other && x.toName ? ': ' : ''}${esc(x.toName || '')}</span>` : ''} <span class="muted">(${esc(U.fmtDT(x.at))}, ${esc(x.byName || x.by)})</span>`).join(' · ');
+  }
+
+  const devoteeOf = (d) => Store.db.devotees.find(x => x.id === d.devoteeId) || Store.db.devotees.find(x => x.mobile === d.mobile);
+  /** WhatsApp goes to the donor's WhatsApp no. when their mobile is not on WhatsApp (the mobile stays the record's ID) */
+  function waTarget(d) {
+    const dv = devoteeOf(d); const wa = (dv && dv.waMobile) || d.waMobile || '';
+    return wa && wa !== d.mobile ? { to: wa, other: false, name: 'donor\'s WhatsApp no.' } : { to: d.mobile, other: false };
+  }
+
+  /** the number tried is not on WhatsApp → ask for the number to send to (and optionally remember it) */
+  function notOnWhatsApp(d) {
+    const cur = waTarget(d).to || d.mobile;
+    const m = U.modal(`<h3>Number not on WhatsApp</h3>
+      <p>${cur ? `<b>${esc(cur)}</b> is not on WhatsApp? ` : ''}Enter the <b>WhatsApp number</b> on which receipt <b>${esc(d.receiptNo)}</b> of <b>${esc(d.name)}</b> should be sent.</p>
+      <form id="nw-form" autocomplete="off">
+        <div class="grid g2"><label>WhatsApp number *<input name="to" inputmode="numeric" maxlength="14" required></label>
+        <label>Whose number? (name / relation)<input name="name" maxlength="60" placeholder="e.g. son – Rahul"></label></div>
+        <label style="font-weight:400;display:flex;gap:8px;align-items:flex-start"><input type="checkbox" name="keep" checked style="width:auto;margin-top:3px">
+          <span>Send this donor's WhatsApp receipts to this number from now on<br><span class="small muted">The donor's mobile number ${esc(d.mobile || '')} stays unchanged in the database; this is saved as their “WhatsApp no.” (editable under Members / Devotees).</span></span></label>
+        ${d.email ? `<p class="small">Or send it by <a href="#" id="nw-mail">email to ${esc(d.email)}</a> instead.</p>` : ''}
+        <div class="row" style="justify-content:flex-end"><button class="btn primary">Send on WhatsApp</button></div></form>`);
+    const f = U.$('#nw-form');
+    U.$('#nw-mail') && (U.$('#nw-mail').onclick = (e) => { e.preventDefault(); m.close(); send(d, 'mail'); });
+    f.onsubmit = async (e) => {
+      e.preventDefault(); const no = U.cleanMobile(f.to.value), who = f.name.value.trim();
+      if (!U.isMobile(no)) return U.toast('Enter a valid 10-digit mobile number.', 'bad');
+      if (no === cur) return U.toast('That is the same number – enter the number that is on WhatsApp.', 'bad');
+      const dv = devoteeOf(d); let note = `${d.receiptNo}: ${cur} not on WhatsApp`;
+      if (f.keep.checked && dv) { dv.waMobile = no; dv.updatedAt = Date.now(); d.waMobile = no; note += ` – WhatsApp no. of ${d.name} (${d.mobile}) set to ${no}${who ? ' (' + who + ')' : ''}`; }
+      try { await Store.commit('DEVOTEE_WHATSAPP_NO', note); } catch (er) { return U.toast(er.message, 'bad'); }
+      m.close();
+      send(d, 'wa', f.keep.checked ? { to: no, other: false, name: 'donor\'s WhatsApp no.' + (who ? ': ' + who : '') } : { to: no, other: true, name: who || 'mobile not on WhatsApp' });
+    };
   }
 
   /** t = { to, other, name } – the number / email this receipt goes to */
   async function send(d, via, t) {
-    t = t || { to: via === 'wa' ? d.mobile : d.email, other: false };
+    t = t || (via === 'wa' ? waTarget(d) : { to: d.email, other: false });
     if (!t.to) return pick(d, via);
     U.toast('Preparing the receipt image…');
     let f;
@@ -186,6 +219,7 @@ const Receipt = (() => {
         : `<p>Your email app has opened with the receipt message to <b>${esc(t.to)}</b>. <b>Attach</b> the receipt image <b>${esc(f.name)}</b> from your <b>Downloads</b> folder${copied ? ' (in Gmail / Outlook on the web you can also paste it with <b>Ctrl+V</b>)' : ''}, then send.</p>`}
       <div class="row" style="justify-content:flex-end;flex-wrap:wrap">
         ${canShareFile(f) ? `<button class="btn ${phoneTap ? 'primary' : ''}" id="rs-share">${phoneTap ? 'Send receipt image' : 'Share… (other apps)'}</button>` : ''}
+        ${via === 'wa' ? '<button class="btn" id="rs-nowa">🚫 Not on WhatsApp – send to another number</button>' : ''}
         ${phoneTap ? '' : `${via === 'wa' ? '<button class="btn" id="rs-copy">📋 Copy image again</button>' : ''}<button class="btn" id="rs-open">${via === 'wa' ? 'Open WhatsApp chat' : 'Open email again'}</button><button class="btn" id="rs-dl">Download image</button>`}
         <button class="btn primary" id="rs-done">Done</button></div>`, { onClose: () => URL.revokeObjectURL(url) });
     const b = (id) => U.$('#' + id);
@@ -193,6 +227,7 @@ const Receipt = (() => {
     b('rs-open') && (b('rs-open').onclick = async () => { if (via === 'wa') { await copyImage(f); window.open(waChat(t.to), '_blank', 'noopener'); } else location.href = mailLink(t.to, d); });
     b('rs-copy') && (b('rs-copy').onclick = async () => { U.toast(await copyImage(f) ? 'Receipt image copied – press Ctrl+V in the chat' : 'Copy not allowed here – attach the downloaded image', 'ok'); });
     b('rs-dl') && (b('rs-dl').onclick = () => download(f));
+    b('rs-nowa') && (b('rs-nowa').onclick = () => notOnWhatsApp(d));
     b('rs-done').onclick = () => m.close();
   }
 
@@ -222,7 +257,7 @@ const Receipt = (() => {
   /** all sends – newest first */
   function sentLog() {
     const all = [...(Store.db.sendLog || [])].sort((a, b) => b.at - a.at);
-    const row = (x) => `<tr><td class="nowrap">${esc(U.fmtDT(x.at))}</td><td class="nowrap">${esc(x.receiptNo)}</td><td>${esc(x.donor)}</td><td>${esc(x.via)}</td><td>${esc(x.to)}</td><td>${x.other ? 'Other' + (x.toName ? ': ' + esc(x.toName) : '') : 'Donor'}</td><td>${esc(x.how)}</td><td>${esc(x.byName || x.by)}</td></tr>`;
+    const row = (x) => `<tr><td class="nowrap">${esc(U.fmtDT(x.at))}</td><td class="nowrap">${esc(x.receiptNo)}</td><td>${esc(x.donor)}</td><td>${esc(x.via)}</td><td>${esc(x.to)}</td><td>${x.other ? 'Other' : 'Donor'}${x.toName ? ' (' + esc(x.toName) + ')' : ''}</td><td>${esc(x.how)}</td><td>${esc(x.byName || x.by)}</td></tr>`;
     const m = U.modal(`<div class="card-head"><h3>📤 Receipts sent – log</h3><div class="spacer"></div><button class="btn sm" id="sl-csv" style="margin-right:34px">Export CSV</button></div>
       <input id="sl-q" placeholder="Search receipt no. / donor / number / email" style="margin-bottom:8px">
       <p class="small muted">Recorded when the app opened WhatsApp / email (or the phone's share menu) for that number or email.</p>
@@ -238,5 +273,5 @@ const Receipt = (() => {
   const email = (d) => send(d, 'mail');
   async function saveImage(d) { try { download(await image(d)); } catch (e) { U.toast(e.message, 'bad'); } }
 
-  return { html, print, whatsapp, email, shareText, tax, onAccount, image, saveImage, pick, sentHTML, sentLog };
+  return { html, print, whatsapp, email, shareText, tax, onAccount, image, saveImage, pick, sentHTML, sentLog, waTarget, notOnWhatsApp };
 })();
