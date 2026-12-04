@@ -127,6 +127,8 @@ const Receipt = (() => {
   function download(f) { const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); }
   async function copyImage(f) { try { await navigator.clipboard.write([new ClipboardItem({ 'image/png': f })]); return true; } catch (e) { return false; } }
   const waLink = (d) => 'https://wa.me/91' + d.mobile + '?text=' + encodeURIComponent(shareText(d));
+  // chat only, no typed message: a pre-filled message makes WhatsApp send just the text – the image is pasted instead
+  const waChat = (d) => 'https://wa.me/91' + d.mobile;
   const mailLink = (d) => 'mailto:' + encodeURIComponent(d.email) + '?subject=' + encodeURIComponent('Donation Receipt ' + d.receiptNo + ' – ' + Store.db.settings.trustName) + '&body=' + encodeURIComponent(shareText(d) + '\n\nThe receipt is attached as an image.');
 
   /** phone: the share sheet sends the image itself (choose WhatsApp / Gmail, then the donor);
@@ -140,7 +142,7 @@ const Receipt = (() => {
     catch (e) { U.toast(e.message + ' Sending as text instead.', 'bad'); return via === 'wa' ? window.open(waLink(d), '_blank', 'noopener') : (location.href = mailLink(d)); }
     const text = shareText(d);
     const share = async () => {
-      try { await navigator.share({ files: [f], title: 'Receipt ' + d.receiptNo, text }); return true; }
+      try { await navigator.share(via === 'wa' ? { files: [f] } : { files: [f], title: 'Receipt ' + d.receiptNo, text }); return true; }
       catch (e) { return e.name === 'AbortError' ? true : e.name === 'NotAllowedError' ? null : false; }
     };
     if (isPhone() && canShareFile(f)) {
@@ -149,7 +151,7 @@ const Receipt = (() => {
       if (r === null) return choose(d, via, f, share, true); // the phone wants a fresh tap
     }
     const copied = await copyImage(f); download(f);
-    if (via === 'wa') window.open(waLink(d), '_blank', 'noopener'); else location.href = mailLink(d);
+    if (via === 'wa') window.open(waChat(d), '_blank', 'noopener'); else location.href = mailLink(d);
     choose(d, via, f, share, false, copied);
   }
   function choose(d, via, f, share, phoneTap, copied) {
@@ -157,16 +159,17 @@ const Receipt = (() => {
     const m = U.modal(`<h3>${via === 'wa' ? 'WhatsApp' : 'Email'} receipt ${esc(d.receiptNo)}</h3>
       <img src="${url}" alt="Receipt image" style="width:100%;border:1px solid #ddd;border-radius:6px;margin-bottom:10px">
       ${phoneTap ? `<p>Tap <b>Send receipt image</b> and choose <b>${via === 'wa' ? 'WhatsApp' : 'your email app'}</b>, then ${via === 'wa' ? `<b>${esc(d.name)}</b> (${esc(d.mobile)})` : `send it to <b>${esc(d.email)}</b>`}.</p>`
-        : via === 'wa' ? `<p>The donor's WhatsApp chat (${esc(d.mobile)}) has opened with the receipt message.${copied ? ' The receipt image is <b>copied</b>: click in the chat and press <b>Ctrl+V</b> (Mac: ⌘+V), then <b>Send</b>.' : ''}</p>
+        : via === 'wa' ? `<p>The donor's WhatsApp chat (${esc(d.mobile)}) has opened. ${copied ? 'The receipt <b>image is copied</b>: click in the message box of the chat, press <b>Ctrl+V</b> (Mac: ⌘+V) – the receipt picture appears – then press <b>Send</b>.' : 'Click 📎 (or +) in the chat → <b>Photos &amp; videos</b> → choose the receipt image from <b>Downloads</b> → <b>Send</b>.'}</p>
           <p class="small muted">The image is also saved in your <b>Downloads</b> folder as <b>${esc(f.name)}</b> – you can attach it with the 📎 button. If the chat did not open, use the button below.</p>`
         : `<p>Your email app has opened with the receipt message to <b>${esc(d.email)}</b>. <b>Attach</b> the receipt image <b>${esc(f.name)}</b> from your <b>Downloads</b> folder${copied ? ' (in Gmail / Outlook on the web you can also paste it with <b>Ctrl+V</b>)' : ''}, then send.</p>`}
       <div class="row" style="justify-content:flex-end;flex-wrap:wrap">
         ${canShareFile(f) ? `<button class="btn ${phoneTap ? 'primary' : ''}" id="rs-share">${phoneTap ? 'Send receipt image' : 'Share… (other apps)'}</button>` : ''}
-        ${phoneTap ? '' : `<button class="btn" id="rs-open">${via === 'wa' ? 'Open WhatsApp chat' : 'Open email again'}</button><button class="btn" id="rs-dl">Download image</button>`}
+        ${phoneTap ? '' : `${via === 'wa' ? '<button class="btn" id="rs-copy">📋 Copy image again</button>' : ''}<button class="btn" id="rs-open">${via === 'wa' ? 'Open WhatsApp chat' : 'Open email again'}</button><button class="btn" id="rs-dl">Download image</button>`}
         <button class="btn primary" id="rs-done">Done</button></div>`, { onClose: () => URL.revokeObjectURL(url) });
     const b = (id) => U.$('#' + id);
     b('rs-share') && (b('rs-share').onclick = async () => { const r = await share(); if (r) m.close(); });
-    b('rs-open') && (b('rs-open').onclick = () => via === 'wa' ? window.open(waLink(d), '_blank', 'noopener') : (location.href = mailLink(d)));
+    b('rs-open') && (b('rs-open').onclick = async () => { if (via === 'wa') { await copyImage(f); window.open(waChat(d), '_blank', 'noopener'); } else location.href = mailLink(d); });
+    b('rs-copy') && (b('rs-copy').onclick = async () => { U.toast(await copyImage(f) ? 'Receipt image copied – press Ctrl+V in the chat' : 'Copy not allowed here – attach the downloaded image', 'ok'); });
     b('rs-dl') && (b('rs-dl').onclick = () => download(f));
     b('rs-done').onclick = () => m.close();
   }
