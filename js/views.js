@@ -214,9 +214,10 @@ const V = (() => {
         </div>
         <div class="amount-words" id="amount-words"></div>
         <div class="grid g3 hidden" id="cheque-fields">
-          <label>Cheque / DD No. *<input name="chequeNo" inputmode="numeric" maxlength="10"></label>
+          <label>Cheque / DD No. *<input name="chequeNo" id="f-chq" inputmode="numeric" maxlength="12"><span class="small" id="chq-hint"></span></label>
           <label>Cheque date *<input name="chequeDate" type="date"></label>
-          <label>Drawn on (Bank & Branch) *<input name="bankDrawn" maxlength="80"></label>
+          <label>Drawn on (Bank & Branch) *<input name="bankDrawn" maxlength="80" list="dl-banks" placeholder="choose the bank, then add the branch"></label>
+          <datalist id="dl-banks">${bankList().map(b => `<option value="${esc(b)}">`).join('')}</datalist>
         </div>
         <div class="grid g3 hidden" id="ref-fields">
           <label>UPI / UTR / Transaction ref. *<input name="upiRef" maxlength="40" value="${esc(params.ref || '')}"></label>
@@ -254,6 +255,8 @@ const V = (() => {
       $('#don-warn').innerHTML = w.length ? `<div class="warnbox">${w.join('<br>')}</div>` : '';
     };
     amt.oninput = words; mode.onchange = modeUI; modeUI(); words();
+    $('#f-chq').oninput = () => { const v = $('#f-chq').value.trim(), n = v.replace(/\D/g, '').length;
+      $('#chq-hint').innerHTML = !v || /^\d{6}$/.test(v) ? '' : `<span class="badge warn">${n} digit${n === 1 ? '' : 's'}${/\D/.test(v) ? ' + letters/symbols' : ''}</span> cheque numbers are normally 6 digits – you can still save it as entered`; };
     const rem = $('#f-remarks'); let auto = remark0;
     f.purpose.addEventListener('change', () => {
       const nx = autoRemark(f.purpose.value), v = rem.value;
@@ -273,6 +276,7 @@ const V = (() => {
       x.mobile = U.cleanMobile(x.mobile); x.amount = round2(x.amount); Object.assign(x, normPerson(x)); x.name = composeName(x); x.address = composeAddress(x);
       const dup = db().donations.find(d => d.status !== 'void' && d.mobile === x.mobile && d.amount === x.amount && d.date === x.date);
       if (dup && !(await ask('Possible duplicate', `Receipt <b>${esc(dup.receiptNo)}</b> for ${inr(dup.amount)} was already issued to ${esc(dup.name)} on this date. Issue another receipt?`, { okText: 'Yes, issue another' }))) return;
+      if (/cheque|check|draft|\bd\.?d\b/i.test(x.mode) && !/^\d{6}$/.test(x.chequeNo) && !(await ask('Check the cheque / DD number', `Cheque and DD numbers are normally <b>6 digits</b>. You entered <b>${esc(x.chequeNo)}</b> (${x.chequeNo.replace(/\D/g, '').length} digit${x.chequeNo.replace(/\D/g, '').length === 1 ? '' : 's'}${/\D/.test(x.chequeNo) ? ', with letters or symbols' : ''}).<br>Save it exactly as entered?`, { okText: 'Yes, save as entered' }))) return;
       if (x.amount >= 100000 && !(await ask('Confirm amount', `Please confirm the amount: <b>${inr(x.amount)}</b><br>(${esc(U.amountInWords(x.amount))})`, { okText: 'Amount is correct' }))) return;
       btn.disabled = true;
       try {
@@ -295,6 +299,14 @@ const V = (() => {
         else { donate(el); showReceipt(d, { fresh: true }); }
       } catch (e2) { btn.disabled = false; toast(e2.message, 'bad'); }
     });
+  }
+  /** banks for the "drawn on" list: the main Indian banks plus every bank / branch already used on a receipt */
+  const BANKS = ['State Bank of India', 'Punjab National Bank', 'HDFC Bank', 'ICICI Bank', 'Axis Bank', 'Kotak Mahindra Bank', 'Bank of Baroda', 'Canara Bank', 'Union Bank of India', 'Bank of India', 'Indian Bank', 'Central Bank of India',
+    'Indian Overseas Bank', 'UCO Bank', 'Bank of Maharashtra', 'Punjab & Sind Bank', 'IDBI Bank', 'Yes Bank', 'IndusInd Bank', 'IDFC First Bank', 'Federal Bank', 'RBL Bank', 'South Indian Bank', 'Karur Vysya Bank', 'City Union Bank',
+    'Bandhan Bank', 'AU Small Finance Bank', 'Standard Chartered Bank', 'HSBC', 'DBS Bank', 'Haryana State Co-operative Apex Bank', 'Sarva Haryana Gramin Bank', 'Delhi State Co-operative Bank', 'Post Office'];
+  function bankList() {
+    const used = [...new Set(db().donations.map(d => String(d.bankDrawn || '').trim()).filter(Boolean))];
+    return [...used, ...BANKS.filter(b => !used.some(u => u.toLowerCase() === b.toLowerCase()))];
   }
   function personFields(p = {}) {
     return `<div class="grid g3">
@@ -331,7 +343,7 @@ const V = (() => {
     if (a > 100000000) return 'Amount is too large.';
     if (/^cash$/i.test(x.mode) && a >= 200000) return 'Cash of ₹2,00,000 or more cannot be accepted (Sec. 269ST).';
     if (/cheque|check|draft|\bd\.?d\b/i.test(x.mode)) {
-      if (!/^\d{6}$/.test(x.chequeNo || '')) return 'Cheque/DD number must be 6 digits.';
+      if (!String(x.chequeNo || '').trim()) return 'Enter the cheque / DD number.';
       if (!x.chequeDate) return 'Enter the cheque date.';
       if (x.chequeDate < U.addDays(td, -90)) return 'Cheque is older than 3 months (stale) – cannot accept.';
       if (x.chequeDate > U.addDays(td, 90)) return 'Cheque date is too far in the future.';
