@@ -217,7 +217,8 @@ const V = (() => {
           <label>Cheque / DD No. *<input name="chequeNo" id="f-chq" inputmode="numeric" maxlength="12"><span class="small" id="chq-hint"></span></label>
           <label>Cheque date *<input name="chequeDate" type="date"></label>
           <label>Drawn on – Bank *<select name="chqBank" id="f-bank"><option value="">— choose the bank —</option>${bankList().map(b => `<option value="${esc(b)}">${esc(b)}</option>`).join('')}<option value="__other">Other bank (type the name)…</option></select></label>
-          <label id="f-bank-otherl" class="hidden">Bank name *<input name="chqBankOther" maxlength="60"></label>
+          <label id="f-bank-otherl" class="hidden">Bank name (not in the list) *<input name="chqBankOther" maxlength="60" placeholder="type the bank's full name">
+            <span class="chk small" style="font-weight:400;display:flex;gap:6px;margin-top:4px"><input type="checkbox" name="chqBankAdd" checked style="width:auto"> Add it to the bank list for next time</span></label>
           <label>Branch<input name="chqBranch" id="f-branch" maxlength="50" list="dl-branches" placeholder="e.g. Sector 14, Gurugram"></label>
           <datalist id="dl-branches"></datalist>
         </div>
@@ -301,8 +302,12 @@ const V = (() => {
           bookingId: booking ? booking.id : null, createdBy: Store.session.username, createdByName: Store.session.name, createdAt: Date.now(), printCount: 0,
         };
         db().donations.push(d);
+        if (x.chqBank === '__other' && x.chqBankAdd && /cheque|check|draft|\bd\.?d\b/i.test(x.mode)) {
+          const nb = String(x.chqBankOther || '').trim(), s2 = S(); s2.banks = s2.banks && s2.banks.length ? s2.banks : Store.defaultBanks();
+          if (nb && !s2.banks.some(b => b.toLowerCase() === nb.toLowerCase())) { s2.banks.push(nb); x._bankAdded = nb; }
+        }
         if (stmtLink && typeof Recon !== 'undefined') Recon.linkRecord(stmtLink.stmt, stmtLink.line, 'donation', d.id);
-        await Store.commit('RECEIPT_ISSUE', `${d.receiptNo} ${d.name} ${inr(d.amount)} ${d.mode}${changes.length && changes[0] !== 'new' ? ' · devotee updated: ' + changes.join(',') : changes[0] === 'new' ? ' · new devotee' : ''}`);
+        await Store.commit('RECEIPT_ISSUE', `${d.receiptNo} ${d.name} ${inr(d.amount)} ${d.mode}${x._bankAdded ? ' · bank added to list: ' + x._bankAdded : ''}${changes.length && changes[0] !== 'new' ? ' · devotee updated: ' + changes.join(',') : changes[0] === 'new' ? ' · new devotee' : ''}`);
         if (Store.cloud.enabled) { const ren = await Store.cloud.flush(); const cur = db().donations.find(z => z.id === d.id); if (cur) d = cur; if (ren.length) App.afterSync({ renumbered: ren }); }
         toast('Receipt ' + d.receiptNo + ' saved', 'ok');
         if (booking || stmtLink) { location.hash = booking ? '#/bookings' : '#/reconcile?open=' + stmtLink.stmt; setTimeout(() => showReceipt(d, { fresh: true }), 120); }

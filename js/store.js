@@ -236,7 +236,7 @@ const Store = (() => {
   }
 
   const DEFAULT_BANKS = ['State Bank of India', 'Punjab National Bank', 'HDFC Bank', 'ICICI Bank', 'Axis Bank', 'Kotak Mahindra Bank', 'Bank of Baroda', 'Canara Bank', 'Union Bank of India', 'Bank of India', 'Indian Bank', 'Central Bank of India',
-    'Indian Overseas Bank', 'UCO Bank', 'Bank of Maharashtra', 'Punjab & Sind Bank', 'IDBI Bank', 'Yes Bank', 'IndusInd Bank', 'IDFC First Bank', 'Federal Bank', 'RBL Bank', 'South Indian Bank', 'Karur Vysya Bank', 'City Union Bank',
+    'Indian Overseas Bank', 'UCO Bank', 'Bank of Maharashtra', 'Punjab & Sind Bank', 'Jammu & Kashmir Bank', 'IDBI Bank', 'Yes Bank', 'IndusInd Bank', 'IDFC First Bank', 'Federal Bank', 'RBL Bank', 'South Indian Bank', 'Karur Vysya Bank', 'City Union Bank',
     'Bandhan Bank', 'AU Small Finance Bank', 'Standard Chartered Bank', 'HSBC', 'DBS Bank', 'Haryana State Co-operative Apex Bank', 'Sarva Haryana Gramin Bank', 'Delhi State Co-operative Bank', 'Post Office'];
   const defaultBanks = () => DEFAULT_BANKS.slice();
   function migrate(db) {
@@ -253,6 +253,7 @@ const Store = (() => {
     if (!s.audited) s.audited = {};
     if (!s.payeeNotes) s.payeeNotes = {};
     if (!Array.isArray(s.banks) || !s.banks.length) s.banks = defaultBanks();
+    if (!s.banksJK) { s.banksJK = true; if (!s.banks.some(b => /jammu/i.test(b))) s.banks.splice(Math.max(0, s.banks.indexOf('IDBI Bank')), 0, 'Jammu & Kashmir Bank'); }
     // one-time: statement entries posted earlier under a fallback category go to the review queue
     if (!s.reviewQueueInit) {
       s.reviewQueueInit = true;
