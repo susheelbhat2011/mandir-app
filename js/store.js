@@ -188,7 +188,7 @@ const Store = (() => {
     for (const c of ['Accounting Charges', 'Audit Fee', 'Bhandara']) if (!s.expenseCategories.includes(c)) s.expenseCategories.push(c);
     if (!s.payeeRules) s.payeeRules = {};
     // known regular payees (bank narration name → category); a rule changed by the user is never overwritten
-    const KNOWN = { 'SANTOSH POKHREL': ['expense:Pujari Dakshina / Salary', 'Pandit – salary'], 'GAUTAMBARM': ['expense:Staff Salary', 'Gardener – salary'] };
+    const KNOWN = { 'SANTOSH POKHREL': ['expense:Pujari Dakshina / Salary', 'Pandit – salary'], 'SANTOSH CAR': ['expense:Pujari Dakshina / Salary', 'Pandit (Santosh Pokhrel) – salary'], 'GAUTAMBARM': ['expense:Staff Salary', 'Gardener – salary'] };
     for (const [payee, [rule]] of Object.entries(KNOWN)) if (!s.payeeRules['expense|' + payee] || s.payeeRules['expense|' + payee] === 'expense:Other Expense') s.payeeRules['expense|' + payee] = rule;
     // re-categorise entries already posted from statements under the default "Other Expense"
     const np = (x) => String(x || '').toUpperCase().replace(/[^A-Z0-9@.]+/g, ' ').trim();
