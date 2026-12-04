@@ -22,12 +22,17 @@
     <h1>Shree Gauri Shankar Mandir Trust</h1>
     <p class="muted">Donations · Receipts · Accounts · Bookings</p>
     <form id="login-form" class="hidden" autocomplete="on">
-      <label>User ID<input name="username" autocomplete="username" required></label>
-      <label>Password<input name="password" type="password" autocomplete="current-password" required></label>
+      <div id="lg-known" class="hidden lg-known">Welcome back, <b id="lg-name"></b> <a href="#" id="lg-switch" class="small">Not you? Change user</a></div>
+      <label id="lg-userl">User ID<input name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required></label>
+      <div class="lg-tabs" id="lg-tabs"><button type="button" data-mode="pin">6-digit passcode</button><button type="button" data-mode="pw">Password</button></div>
+      <label id="lg-pwl">Password<input name="password" type="password" autocomplete="current-password"></label>
+      <label id="lg-pinl" class="hidden">Passcode<input name="pin" class="pin-input" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="off" placeholder="••••••"></label>
+      <label class="lg-remember"><input type="checkbox" name="remember" id="lg-remember"> Remember my user ID on this device</label>
       <button class="btn primary block" type="submit">Sign in</button>
       <p class="error" id="login-error"></p>
       <p class="small muted">Forgotten password? Ask the administrator to reset it.<br>
         <a href="#" id="restore-link">Restore from a backup file</a></p>
+      <button type="button" class="btn block install-btn hidden" id="install-btn-login">📲 Install app icon on this device</button>
     </form>
     <form id="setup-form" class="hidden" autocomplete="off">
       <p class="notice">First-time setup on this device. Create the <b>Administrator</b> account.</p>
@@ -51,6 +56,7 @@
     <img src="assets/logo.png" alt="" class="top-logo" id="top-logo">
     <div class="brand"><b id="brand-name">Shree Gauri Shankar Mandir Trust</b><span class="small" id="brand-sub">Regd. No. 11131</span></div>
     <div class="spacer"></div>
+    <button class="btn ghost install-btn hidden" id="install-btn-top" title="Put an app icon on this computer / phone">📲 Install app</button>
     <span class="user-chip" id="user-chip"></span>
     <button class="btn ghost" id="logout-btn">Sign out</button>
   </header>
@@ -71,6 +77,8 @@
     <a href="#/reports" data-route="reports">📈 Reports</a>
     <a href="#/settings" data-route="settings" data-perm="settings">⚙️ Settings</a>
     <a href="#/users" data-route="users" data-perm="users">🔐 Users</a>
+    <a href="#" id="nav-mysignin">🔢 My sign-in / passcode</a>
+    <a href="#" id="nav-install" class="install-btn hidden">📲 Install app icon</a>
     <a href="#/backup" data-route="backup">💾 Backup</a>
     <a href="#/audit" data-route="audit" data-perm="audit">🕵️ Audit Log</a>
   </nav>

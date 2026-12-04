@@ -34,6 +34,8 @@ const Store = (() => {
   });
   const get = (k) => tx('readonly', (s, set) => { const r = s.get(k); r.onsuccess = () => set(r.result); });
   const put = (k, v) => tx('readwrite', (s) => { s.put(v, k); });
+  const del = (k) => tx('readwrite', (s) => { s.delete(k); });
+  const keys = () => tx('readonly', (s, set) => { const r = s.getAllKeys(); r.onsuccess = () => set(r.result); });
 
   // ---------- crypto ----------
   async function kek(password, salt) {
@@ -145,16 +147,68 @@ const Store = (() => {
       await put('auth', auth);
       throw new Error(a.lockedUntil > Date.now() ? `Account locked for ${LOCK_MIN} minutes after ${LOCK_AFTER} wrong attempts.` : `Invalid user ID or password. (${LOCK_AFTER - a.failed} attempts left)`);
     }
+    return finishLogin(a, raw, 'Signed in');
+  }
+  async function finishLogin(a, raw, how) {
     await setKey(raw);
     const rec = await get('data');
-    state.db = await decryptData(rec); rev = rec.rev || 0;
+    try { state.db = await decryptData(rec); } catch (e) { logout(true); throw new Error('Could not open the data with this sign-in. Please use your password.'); }
+    rev = rec.rev || 0;
     migrate(state.db);
     const u = state.db.users.find(x => x.id === a.id);
     if (!u || !u.active) { logout(true); throw new Error('This user has been disabled. Contact the administrator.'); }
     a.failed = 0; a.lockedUntil = 0; await put('auth', auth);
     session = { userId: u.id, username: u.username, name: u.name, role: u.role, mustChange: !!u.mustChange };
-    await commit('LOGIN', 'Signed in');
+    await commit('LOGIN', how);
     return session;
+  }
+
+  // ---------- 6-digit passcode (per device) ----------
+  // The data key is encrypted with the passcode (PBKDF2, 310k iterations) and then again with a
+  // non-extractable device key kept by the browser. The passcode works only on this device and is
+  // switched off after 5 wrong attempts (the full password is then needed).
+  const PIN_TRIES = 5;
+  function checkPin(pin) {
+    if (!/^\d{6}$/.test(pin)) return 'The passcode must be exactly 6 digits.';
+    if (/^(\d)\1{5}$/.test(pin) || '0123456789012'.includes(pin) || '9876543210987'.includes(pin)) return 'Choose a less obvious passcode (not 111111, 123456 …).';
+    return null;
+  }
+  async function deviceKey() {
+    let k = await get('devkey');
+    if (!k) { k = await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']); await put('devkey', k); }
+    return k;
+  }
+  const userByName = (username) => auth && auth.users.find(u => u.username === String(username || '').trim().toLowerCase());
+  async function hasPin(username) { const a = userByName(username); return !!(a && await get('pin:' + a.id)); }
+  async function setPin(password, pin) {
+    const a = auth.users.find(u => u.id === session.userId);
+    try { await unwrap(a.wrap, password); } catch (e) { throw new Error('Your password is wrong.'); }
+    const err = checkPin(pin); if (err) throw new Error(err);
+    const salt = rand(16), iv1 = rand(12), iv2 = rand(12);
+    const inner = await crypto.subtle.encrypt({ name: 'AES-GCM', iv: iv1 }, await kek(pin + ':' + a.id, salt), rawKey);
+    const outer = await crypto.subtle.encrypt({ name: 'AES-GCM', iv: iv2 }, await deviceKey(), inner);
+    const had = !!(await get('pin:' + a.id));
+    await put('pin:' + a.id, { salt: b64(salt), iv1: b64(iv1), iv2: b64(iv2), ct: b64(outer), failed: 0, setAt: Date.now() });
+    await commit(had ? 'PASSCODE_CHANGE' : 'PASSCODE_SET', 'on this device');
+  }
+  async function removePin(silent) { if (!session) return; await del('pin:' + session.userId); if (!silent) await commit('PASSCODE_REMOVE', 'on this device'); }
+  async function loginPin(username, pin) {
+    auth = await get('auth');
+    const a = userByName(username); const rec = a && await get('pin:' + a.id);
+    if (!a || !rec) throw new Error('No passcode is set for this user on this device. Sign in with your password.');
+    if (a.lockedUntil && a.lockedUntil > Date.now()) throw new Error(`Too many wrong attempts. Account locked until ${new Date(a.lockedUntil).toLocaleTimeString()}.`);
+    let raw;
+    try {
+      const inner = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(rec.iv2) }, await deviceKey(), unb64(rec.ct));
+      raw = new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(rec.iv1) }, await kek(String(pin) + ':' + a.id, unb64(rec.salt)), inner));
+    } catch (e) {
+      rec.failed = (rec.failed || 0) + 1;
+      if (rec.failed >= PIN_TRIES) { await del('pin:' + a.id); throw new Error(`Passcode switched off after ${PIN_TRIES} wrong attempts. Sign in with your password (you can set a new passcode afterwards).`); }
+      await put('pin:' + a.id, rec);
+      throw new Error(`Wrong passcode. ${PIN_TRIES - rec.failed} attempt(s) left before it is switched off.`);
+    }
+    try { return await finishLogin(a, raw, 'Signed in with passcode'); }
+    catch (e) { await del('pin:' + a.id); throw e; }
   }
 
   /** Official rate list of the trust (RATE_LIST_GSMT): "minimum applicable charges for using Mandir premises". */
@@ -249,7 +303,7 @@ const Store = (() => {
     const err = checkPassword(password); if (err) throw new Error(err);
     const a = auth.users.find(u => u.id === id); const u = state.db.users.find(x => x.id === id);
     a.wrap = await wrapFor(password); a.failed = 0; a.lockedUntil = 0;
-    if (id !== session.userId) u.mustChange = true;
+    if (id !== session.userId) { u.mustChange = true; await del('pin:' + id); } // a reset also switches off that user's passcode on this device
     await put('auth', auth);
     await commit('USER_RESET_PW', u.username);
   }
@@ -296,13 +350,14 @@ const Store = (() => {
     const curA = await get('auth'); if (curA) await put('auth-before-restore', curA);
     b.data.rev = Math.max((cur && cur.rev) || 0, b.data.rev || 0) + 1;
     await put('auth', b.auth); await put('data', b.data);
+    for (const k of await keys()) if (String(k).startsWith('pin:')) await del(k); // passcodes belong to the old data
     chan && chan.postMessage({ rev: b.data.rev });
     return b.exportedAt;
   }
 
   return {
     init, setup, login, logout, commit, addUser, resetPassword, changeOwnPassword, setUserActive, setUserRole,
-    nextNo, backupBlob, restoreBackup, checkPassword, officialResources,
+    nextNo, backupBlob, restoreBackup, checkPassword, officialResources, setPin, removePin, loginPin, hasPin, checkPin,
     get db() { return state.db; }, get session() { return session; },
   };
 })();

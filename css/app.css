@@ -53,7 +53,7 @@ label>input,label>select,label>textarea{margin-top:4px;font-weight:400;font-size
   .sidebar{transform:translateX(-100%);transition:transform .2s}
   .sidebar.open{transform:none;box-shadow:4px 0 20px rgba(0,0,0,.15)}
   .view{margin-left:0;padding:12px}
-  .brand span,.user-chip{display:none}
+  .brand span,.user-chip,#install-btn-top{display:none!important}
 }
 
 .card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:16px;margin-bottom:16px}
@@ -191,3 +191,14 @@ tr.void td{color:#999;text-decoration:line-through}
 }
 
 .sidebar a .nbadge{margin-left:6px;background:#d9480f;color:#fff;border-radius:10px;padding:0 7px;font-size:11px;font-weight:700;line-height:18px;display:inline-block}
+
+.lg-known{background:#fff7e6;border:1px solid #ffd48a;border-radius:8px;padding:10px;margin-bottom:10px;font-size:14px}
+.lg-known a{display:block;margin-top:4px}
+.lg-tabs{display:flex;gap:0;margin:4px 0 10px;border:1px solid var(--line,#ddd);border-radius:8px;overflow:hidden}
+.lg-tabs button{flex:1;border:0;background:#fff;padding:8px;font:inherit;font-size:13px;cursor:pointer;color:#555}
+.lg-tabs button.on{background:var(--brand,#c8102e);color:#fff;font-weight:600}
+.pin-input{font-size:26px!important;letter-spacing:12px;text-align:center;font-family:monospace}
+.lg-remember{font-weight:400!important;display:flex!important;align-items:center;gap:8px;font-size:13px}
+.lg-remember input{width:auto!important;margin:0}
+.install-btn{margin-top:8px}
+.steps li{margin:6px 0}

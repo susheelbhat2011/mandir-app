@@ -49,7 +49,7 @@ const App = (() => {
   function enterApp() {
     const s = Store.session;
     $('#auth-screen').classList.add('hidden'); $('#app').classList.remove('hidden');
-    $('#user-chip').textContent = `${s.name} · ${s.role}`; $('#user-chip').title = 'Click to change your password'; $('#user-chip').style.cursor = 'pointer';
+    $('#user-chip').textContent = `${s.name} · ${s.role}`; $('#user-chip').title = 'My sign-in: passcode, remember user ID, password'; $('#user-chip').style.cursor = 'pointer';
     $$('#sidebar a[data-perm]').forEach(a => a.classList.toggle('hidden', !can(a.dataset.perm)));
     try { const n = V.normalizeDevotees(); if (n) Store.commit('MIGRATE_DEVOTEES', n + ' records split into title / first / last name and address lines'); } catch (e) { console.error(e); }
     brand(); startIdleTimer(); route();
@@ -64,13 +64,92 @@ const App = (() => {
     history.replaceState(null, '', location.pathname);
   }
 
+  // ---- remembered user ID & passcode sign-in ----
+  const REM = 'sgsmt-remember';
+  const remembered = () => { try { return JSON.parse(localStorage.getItem(REM) || 'null'); } catch (e) { return null; } };
+  const remember = (on) => { if (on && Store.session) localStorage.setItem(REM, JSON.stringify({ username: Store.session.username, name: Store.session.name })); else if (!on) localStorage.removeItem(REM); };
+  let loginMode = 'pw';
+  function setLoginMode(mode) {
+    loginMode = mode; const f = $('#login-form');
+    $('#lg-pwl').classList.toggle('hidden', mode !== 'pw'); $('#lg-pinl').classList.toggle('hidden', mode !== 'pin');
+    f.password.required = mode === 'pw'; f.pin.required = mode === 'pin';
+    $$('#lg-tabs button').forEach(b => b.classList.toggle('on', b.dataset.mode === mode));
+    setTimeout(() => { const i = mode === 'pin' ? f.pin : (f.username.value ? f.password : f.username); if (!$('#lg-userl').classList.contains('hidden') && !f.username.value) f.username.focus(); else i.focus(); }, 30);
+  }
+  async function refreshLoginOptions() {
+    const f = $('#login-form'); const has = f.username.value && await Store.hasPin(f.username.value);
+    $('#lg-tabs').classList.toggle('hidden', !has);
+    if (!has && loginMode === 'pin') setLoginMode('pw');
+    return has;
+  }
+  async function prepareLogin() {
+    const f = $('#login-form'), r = remembered();
+    $('#lg-known').classList.toggle('hidden', !r); $('#lg-userl').classList.toggle('hidden', !!r);
+    if (r) { f.username.value = r.username; $('#lg-name').textContent = r.name || r.username; }
+    f.remember.checked = !!r;
+    const has = await refreshLoginOptions();
+    setLoginMode(has ? 'pin' : 'pw');
+  }
+
   function showAuth(mode) {
     $('#auth-screen').classList.remove('hidden');
     $('#login-form').classList.toggle('hidden', mode !== 'login');
     $('#setup-form').classList.toggle('hidden', mode !== 'setup');
     $('#login-error').textContent = ''; $('#setup-error').textContent = '';
     const f = mode === 'login' ? $('#login-form') : $('#setup-form'); f.reset();
-    setTimeout(() => f.querySelector('input').focus(), 50);
+    if (mode === 'login') prepareLogin(); else setTimeout(() => f.querySelector('input').focus(), 50);
+    installUI();
+  }
+
+  // ---- "My sign-in" (passcode, remember ID, password) ----
+  async function mySignIn() {
+    const s = Store.session; const has = await Store.hasPin(s.username), rem = remembered();
+    const m = U.modal(`<h3>My sign-in on this device</h3>
+      <div class="card" style="margin:0 0 12px"><h3>🔢 6-digit passcode ${has ? '<span class="badge ok">On</span>' : '<span class="badge">Off</span>'}</h3>
+        <p class="small">Sign in quickly with a 6-digit passcode instead of the full password – <b>only on this ${/Mobi|Android|iPhone|iPad/i.test(navigator.userAgent) ? 'phone' : 'computer'}</b>. After 5 wrong attempts the passcode is switched off and the password is needed. On other devices, set a separate passcode there.</p>
+        <form id="pin-form" autocomplete="off"><div class="grid g3">
+          <label>Your password<input type="password" name="pw" required autocomplete="current-password"></label>
+          <label>New passcode<input name="pin" class="pin-input" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="6" required></label>
+          <label>Repeat passcode<input name="pin2" class="pin-input" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="6" required></label></div>
+          <div class="row" style="justify-content:flex-end">${has ? '<button type="button" class="btn danger" id="pin-off">Switch passcode off</button>' : ''}<button class="btn primary">${has ? 'Change passcode' : 'Set passcode'}</button></div></form></div>
+      <div class="card" style="margin:0 0 12px"><label style="font-weight:400;display:flex;gap:8px;align-items:center"><input type="checkbox" id="rem-chk" style="width:auto;margin:0" ${rem && rem.username === s.username ? 'checked' : ''}> <span><b>Remember my user ID on this device</b><br><span class="small muted">Do not tick this on a shared or public computer.</span></span></label></div>
+      <div class="row" style="justify-content:space-between;flex-wrap:wrap"><button class="btn" id="my-pw">🔑 Change my password</button><button class="btn install-btn" id="my-install">📲 Install app icon</button></div>`);
+    $('#pin-form').onsubmit = async (e) => {
+      e.preventDefault(); const x = U.formData(e.target);
+      if (x.pin !== x.pin2) return toast('The two passcodes do not match.', 'bad');
+      const err = Store.checkPin(x.pin); if (err) return toast(err, 'bad');
+      try { await Store.setPin(x.pw, x.pin); toast('Passcode ' + (has ? 'changed' : 'set') + ' – use it next time you sign in on this device.', 'ok'); remember(true); m.close(); }
+      catch (er) { toast(er.message, 'bad'); }
+    };
+    $('#pin-off') && ($('#pin-off').onclick = async () => { await Store.removePin(); toast('Passcode switched off on this device', 'ok'); m.close(); });
+    $('#rem-chk').onchange = (e) => { remember(e.target.checked); toast(e.target.checked ? 'User ID will be remembered on this device' : 'User ID will not be remembered', 'ok'); };
+    $('#my-pw').onclick = () => V.changePassword(false);
+    $('#my-install').onclick = install;
+  }
+  async function offerPin() {
+    const s = Store.session; if (!s || s.mustChange) return;
+    const k = 'sgsmt-pinoffer:' + s.username; if (localStorage.getItem(k) || await Store.hasPin(s.username)) return;
+    localStorage.setItem(k, '1');
+    if (await U.ask('Quicker sign-in', 'Would you like to sign in on this device with a <b>6-digit passcode</b> next time, instead of typing your full password? (You can change this any time by clicking your name at the top.)', { okText: 'Set passcode' })) mySignIn();
+  }
+
+  // ---- install as an app (icon on desktop / home screen) ----
+  let deferredInstall = null;
+  const standalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+  function installUI() { $$('.install-btn').forEach(b => b.classList.toggle('hidden', standalone())); }
+  window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); deferredInstall = e; installUI(); });
+  window.addEventListener('appinstalled', () => { deferredInstall = null; installUI(); toast('App installed – open it from the icon on your desktop / home screen.', 'ok'); });
+  async function install() {
+    if (standalone()) return toast('You are already using the installed app.', 'ok');
+    if (deferredInstall) { deferredInstall.prompt(); const r = await deferredInstall.userChoice; if (r.outcome === 'accepted') deferredInstall = null; return; }
+    const ua = navigator.userAgent, ios = /iPhone|iPad|iPod/i.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1), android = /Android/i.test(ua);
+    const steps = ios ? ['Open this page in <b>Safari</b> (on iPhone/iPad only Safari can add apps).', 'Tap the <b>Share</b> button (square with an arrow ⬆️) at the bottom.', 'Scroll down and tap <b>Add to Home Screen</b>.', 'Tap <b>Add</b>. The “Mandir Trust” icon appears on your home screen.']
+      : android ? ['Open this page in <b>Chrome</b>.', 'Tap the <b>⋮</b> menu (top right).', 'Tap <b>Install app</b> (or <b>Add to Home screen</b>) and then <b>Install</b>.', 'The “Mandir Trust” icon appears on your home screen and in the app drawer.']
+      : /Firefox/i.test(ua) ? ['Firefox cannot install apps. Open this page in <b>Google Chrome</b> or <b>Microsoft Edge</b>, then click this button again.']
+      : /Edg\//.test(ua) ? ['Click the <b>…</b> menu (top right of Edge).', 'Choose <b>Apps → Install this site as an app</b>.', 'Click <b>Install</b>. Tick “Create desktop shortcut” / “Pin to taskbar” if asked.']
+      : ['Click the <b>install icon</b> (a monitor with a down-arrow) at the right end of the address bar, <b>or</b> the <b>⋮</b> menu → <b>Cast, save and share → Install page as app</b> (older Chrome: <b>Install Mandir Trust…</b>).', 'Click <b>Install</b>.', 'The app opens in its own window and gets an icon on the desktop / Start menu / Dock. Right-click the taskbar icon → <b>Pin</b> to keep it there.'];
+    U.modal(`<h3>📲 Install the app icon</h3><ol class="steps">${steps.map(x => `<li>${x}</li>`).join('')}</ol>
+      <p class="small muted">The installed app is the same as this website – same data on this device, updates arrive automatically. Each user signs in with their own user ID and password or passcode.</p>`);
   }
 
   // ---- inactivity ----
@@ -94,13 +173,21 @@ const App = (() => {
     try { mode = await Store.init(); } catch (e) { document.body.innerHTML = '<p style="padding:30px">Could not open local storage (private/incognito window?). ' + U.esc(e.message) + '</p>'; return; }
     showAuth(mode);
 
-    $('#login-form').onsubmit = async (e) => {
-      e.preventDefault(); const btn = e.target.querySelector('button'); btn.disabled = true; btn.textContent = 'Signing in…';
-      const x = U.formData(e.target);
-      try { await Store.login(x.username, x.password); enterApp(); }
-      catch (er) { $('#login-error').textContent = er.message; e.target.password.value = ''; }
+    const lf = $('#login-form');
+    lf.onsubmit = async (e) => {
+      e.preventDefault(); const btn = e.target.querySelector('button[type=submit]'); if (btn.disabled) return; btn.disabled = true; btn.textContent = 'Signing in…';
+      const x = U.formData(e.target); $('#login-error').textContent = '';
+      try {
+        if (loginMode === 'pin') await Store.loginPin(x.username, x.pin); else await Store.login(x.username, x.password);
+        remember(lf.remember.checked); enterApp(); setTimeout(offerPin, 900);
+      } catch (er) { $('#login-error').textContent = er.message; e.target.password.value = ''; e.target.pin.value = ''; await refreshLoginOptions(); (loginMode === 'pin' ? e.target.pin : e.target.password).focus(); }
       finally { btn.disabled = false; btn.textContent = 'Sign in'; }
     };
+    lf.pin.oninput = () => { lf.pin.value = lf.pin.value.replace(/\D/g, '').slice(0, 6); if (lf.pin.value.length === 6) lf.requestSubmit(); };
+    lf.username.addEventListener('change', refreshLoginOptions); lf.username.addEventListener('blur', refreshLoginOptions);
+    $$('#lg-tabs button').forEach(b => b.onclick = () => setLoginMode(b.dataset.mode));
+    $('#lg-switch').onclick = (e) => { e.preventDefault(); localStorage.removeItem(REM); lf.reset(); prepareLogin(); };
+    $$('.install-btn').forEach(b => { if (b.tagName === 'BUTTON' && !b.id.startsWith('my-')) b.onclick = install; });
     $('#setup-form').onsubmit = async (e) => {
       e.preventDefault(); const x = U.formData(e.target);
       if (x.password !== x.password2) { $('#setup-error').textContent = 'Passwords do not match.'; return; }
@@ -119,11 +206,13 @@ const App = (() => {
     };
     $('#logout-btn').onclick = () => signOut();
     $('#menu-toggle').onclick = () => $('#sidebar').classList.toggle('open');
-    $('#user-chip').onclick = () => V.changePassword(false);
+    $('#user-chip').onclick = mySignIn;
+    $('#nav-mysignin').onclick = (e) => { e.preventDefault(); $('#sidebar').classList.remove('open'); mySignIn(); };
+    $('#nav-install').onclick = (e) => { e.preventDefault(); $('#sidebar').classList.remove('open'); install(); };
     window.addEventListener('hashchange', route);
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#modal').classList.contains('hidden')) { const c = $('.modal-close'); c && c.click(); } });
   }
 
   document.addEventListener('DOMContentLoaded', boot);
-  return { can, brand, signOut, route, navBadges };
+  return { can, brand, signOut, route, navBadges, install, mySignIn };
 })();
