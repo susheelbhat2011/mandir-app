@@ -137,6 +137,7 @@ const V = (() => {
       <div class="card-head"><h2>Dashboard</h2><span class="muted">FY ${esc(curFy)} · ${esc(fmtDate(td))}</span><div class="spacer"></div>
         ${can('donate') ? '<a class="btn primary" href="#/donate">+ New Donation</a>' : ''}
         <a class="btn" href="#/calendar">Booking Calendar</a></div>
+      ${can('accounts') && Categorise.count() ? `<div class="warnbox">🏷️ <b>${Categorise.count()}</b> bank / Paytm entries (${inr(sum(Categorise.pending(), t => t.amount))}) were put under a guessed category. <a href="#/categorise">Tell the app what they are</a> – it takes one click per payee.</div>` : ''}
       ${daysSinceBackup === null || daysSinceBackup >= 7 ? `<div class="warnbox">💾 ${daysSinceBackup === null ? 'No backup has been taken yet.' : `Last backup was ${daysSinceBackup} days ago.`} Data is stored only in this browser – <a href="#/backup">download a backup now</a> and keep it on a pen-drive / Google Drive.</div>` : ''}
       <div class="kpis">
         ${kpi("Today's Collection", inr(sum(todayD, d => d.amount)), `${todayD.length} receipt(s)`)}
@@ -495,14 +496,15 @@ const V = (() => {
         <div class="kpi"><div class="label">Surplus / (Deficit)</div><div class="value">${inr(inc - exp)}</div></div>
         <div class="kpi"><div class="label">Cash in hand on ${fmtDate(balOn)}</div><div class="value">${inr(bal.cash)}</div></div>
         <div class="kpi"><div class="label">Bank balance on ${fmtDate(balOn)}</div><div class="value">${inr(bal.bank)}</div></div>`;
-      $('#ac-body').innerHTML = rows.slice().reverse().slice(0, 2000).map(e => `<tr><td class="nowrap">${esc(fmtDate(e.date))}</td><td>${esc(e.category)}</td><td>${e.type === 'contra' ? `<b>⇄ ${inr(e.amount, 2)}</b> ` : ''}${esc(e.description)}${e.src === 'import' ? ' <span class="badge">imported</span>' : ''}${(db().transactions.find(t => t.id === e.id) || db().donations.find(d => d.id === e.id) || {}).recon ? ' <span class="badge ok" title="Tallied with bank / Paytm statement">✔ tallied</span>' : ''}</td><td>${esc(e.account)}</td><td class="small">${esc(e.ref)}</td>
+      $('#ac-body').innerHTML = rows.slice().reverse().slice(0, 2000).map(e => `<tr><td class="nowrap">${esc(fmtDate(e.date))}</td><td>${esc(e.category)}${(db().transactions.find(t => t.id === e.id) || {}).review ? ' <a class="badge warn" href="#/categorise" title="Guessed category – please confirm">?</a>' : ''}</td><td>${e.type === 'contra' ? `<b>⇄ ${inr(e.amount, 2)}</b> ` : ''}${esc(e.description)}${e.src === 'import' ? ' <span class="badge">imported</span>' : ''}${(db().transactions.find(t => t.id === e.id) || db().donations.find(d => d.id === e.id) || {}).recon ? ' <span class="badge ok" title="Tallied with bank / Paytm statement">✔ tallied</span>' : ''}</td><td>${esc(e.account)}</td><td class="small">${esc(e.ref)}</td>
         <td class="num">${e.type === 'income' ? inr(e.amount, 2) : ''}</td><td class="num">${e.type === 'expense' ? inr(e.amount, 2) : ''}</td>
-        <td>${e.src !== 'receipt' && can('void') ? `<button class="btn sm danger" data-void="${e.id}">Void</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="8" class="muted">No entries.</td></tr>';
+        <td class="nowrap">${e.src !== 'receipt' && e.type !== 'contra' && can('accounts') ? `<button class="btn sm" data-edit="${e.id}">Edit</button> ` : ''}${e.src !== 'receipt' && can('void') ? `<button class="btn sm danger" data-void="${e.id}">Void</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="8" class="muted">No entries.</td></tr>';
     };
     const per = wirePeriod('ac', render); render();
     ['ac-type', 'ac-acct'].forEach(id => $('#' + id).onchange = render); $('#ac-q').oninput = U.debounce(render, 150);
     $('#ac-inc').onclick = () => txnForm('income', render); $('#ac-exp').onclick = () => txnForm('expense', render); $('#ac-contra').onclick = () => txnForm('contra', render);
     $('#ac-body').onclick = async (e) => {
+      if (e.target.dataset.edit) return Categorise.editEntry(db().transactions.find(x => x.id === e.target.dataset.edit), render);
       const id = e.target.dataset.void; if (!id) return; const t = db().transactions.find(x => x.id === id);
       const reason = await ask('Void entry', `${esc(t.type)} ${inr(t.amount)} – ${esc(t.description)}. Entries are never deleted; a voided entry is excluded from accounts.`, { input: 'Reason', danger: true, okText: 'Void' });
       if (!reason) return; t.status = 'void'; t.voidReason = reason; t.voidBy = Store.session.username;

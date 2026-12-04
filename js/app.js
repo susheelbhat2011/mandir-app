@@ -11,7 +11,7 @@ const App = (() => {
   function can(p) { const s = Store.session; if (!s) return false; const list = PERMS[s.role] || []; return list.includes('*') || list.includes(p); }
 
   const ROUTES = {
-    dashboard: V.dashboard, donate: V.donate, receipts: V.receipts, devotees: V.devotees, calendar: Bookings.calendar, bookings: Bookings.list, mis: MIS.donors, analysis: MIS.expenses, reconcile: Recon.view, audited: Audited.view,
+    dashboard: V.dashboard, donate: V.donate, receipts: V.receipts, devotees: V.devotees, calendar: Bookings.calendar, bookings: Bookings.list, mis: MIS.donors, analysis: MIS.expenses, reconcile: Recon.view, audited: Audited.view, categorise: Categorise.view,
     accounts: V.accounts, import: V.importView, reports: V.reports, settings: V.settings, users: V.users, backup: V.backup, audit: V.audit,
   };
 
@@ -28,6 +28,15 @@ const App = (() => {
     catch (e) { console.error(e); el.innerHTML = `<div class="card"><h3>Something went wrong</h3><p class="error">${U.esc(e.message)}</p></div>`; }
     if (name === 'donate' && params.mobile) { const m = $('#f-mobile'); if (m) { m.value = params.mobile; m.dispatchEvent(new Event('input')); } }
     window.scrollTo(0, 0);
+    navBadges();
+  }
+  /** count badges on menu items that need attention */
+  function navBadges() {
+    const a = $('#sidebar a[data-route="categorise"]'); if (!a || !Store.db) return;
+    const n = Categorise.count(); let b = a.querySelector('.nbadge');
+    if (!n) { if (b) b.remove(); return; }
+    if (!b) { b = document.createElement('span'); b.className = 'nbadge'; a.appendChild(b); }
+    b.textContent = n > 999 ? '999+' : n;
   }
 
   function brand() {
@@ -116,5 +125,5 @@ const App = (() => {
   }
 
   document.addEventListener('DOMContentLoaded', boot);
-  return { can, brand, signOut, route };
+  return { can, brand, signOut, route, navBadges };
 })();

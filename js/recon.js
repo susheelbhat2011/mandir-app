@@ -333,6 +333,7 @@ const Recon = (() => {
     if ((m = d.match(/^To:X*\d*:(.+)$/i))) return m[1];
     if ((m = d.match(/^IMPS-(?:IN|OUT)\/\d+\/\d+\/(.+)$/i))) return m[1];
     if ((m = d.match(/^UPI\/(?:CR|DR)\/\d+\/([^/]+)\//i))) return m[1];
+    if ((m = d.match(/^UPI\/\d+\/P2[AM]\/\d+\/(.+)$/i))) return m[1];
     if ((m = d.match(/^NEFT_IN:.*\/\/[^/]*\/(.+)$/i))) return m[1];
     if ((m = d.match(/^TO TPW\s+(.+)$/i))) return m[1];
     if ((m = d.match(/^([a-z0-9._-]+)@[a-z]+$/i))) return d; // UPI VPA
@@ -357,12 +358,19 @@ const Recon = (() => {
     if (/CHRG|CHARGES|SMS|\bGST\b|FEE|COMMISSION/i.test(d)) return 'expense:Bank Charges';
     return 'expense:Other Expense';
   }
+  /** true when the suggested category is only a fallback guess (no payee rule, no clear pattern) – such entries are queued for review */
+  function isGuess(st, l) {
+    const s = Store.db.settings, rules = s.payeeRules || {}, payee = normPayee(payeeOf(l.desc));
+    if (payee && rules[(l.credit ? 'income' : 'expense') + '|' + payee]) return false;
+    const p = suggestPost(st, l);
+    return p === 'expense:Other Expense' || p === 'income:Other Income' || p === 'income:Donation – Bank Transfer';
+  }
   function postWizard(st, done) {
     const s = Store.db.settings;
     for (const c of ['Paytm / UPI Donations', 'Donation – Bank Transfer', 'Donation – Cheque', 'Bank Interest', 'Other Income']) if (!s.incomeCategories.includes(c)) s.incomeCategories.push(c);
     if (!s.expenseCategories.includes('Bank Charges')) s.expenseCategories.push('Bank Charges');
     const lines = st.lines.filter(l => l.status === 'unmatched').sort((a, b) => a.date.localeCompare(b.date));
-    const choice = {}, touched = new Set(); lines.forEach(l => { choice[l.id] = suggestPost(st, l); });
+    const choice = {}, touched = new Set(), guess = new Set(); lines.forEach(l => { choice[l.id] = suggestPost(st, l); if (isGuess(st, l)) guess.add(l.id); });
     const optsFor = (l) => {
       const list = l.credit ? [...s.incomeCategories.map(c => ['income:' + c, 'Income – ' + c]), ...(st.source === 'bank' ? [['contra:c2b', 'Cash deposited (contra)']] : [])]
         : [...s.expenseCategories.map(c => ['expense:' + c, 'Expense – ' + c]), ...(st.source === 'bank' ? [['contra:b2c', 'Cash withdrawn (contra)']] : [])];
@@ -375,7 +383,7 @@ const Recon = (() => {
       <div class="toolbar"><label style="margin:0;font-weight:400;display:flex;align-items:center;white-space:nowrap"><input type="checkbox" id="pw-all" checked style="width:16px;height:16px;flex:none;margin:0 6px 0 0;padding:0"> Select all</label><input id="pw-q" placeholder="Filter narration / payee" style="flex:1"><span id="pw-sum" class="small"></span></div>
       <div class="table-wrap" style="max-height:55vh"><table><thead><tr><th></th><th>Date</th><th>Narration</th><th>Payee</th><th class="num">Credit</th><th class="num">Debit</th><th>Post as</th></tr></thead><tbody id="pw-body">
       ${lines.map(l => `<tr data-row="${l.id}"><td><input type="checkbox" data-chk="${l.id}" checked style="width:auto"></td><td class="nowrap">${esc(fmtDate(l.date))}</td><td class="small" style="max-width:300px;word-break:break-word">${esc(l.desc)}</td><td class="small">${esc(payeeOf(l.desc))}</td>
-        <td class="num">${l.credit ? inr(l.credit, 2) : ''}</td><td class="num">${l.debit ? inr(l.debit, 2) : ''}</td><td><select data-sel="${l.id}" style="min-width:210px">${optsFor(l)}</select></td></tr>`).join('')}</tbody></table></div>
+        <td class="num">${l.credit ? inr(l.credit, 2) : ''}</td><td class="num">${l.debit ? inr(l.debit, 2) : ''}</td><td><select data-sel="${l.id}" style="min-width:210px">${optsFor(l)}</select>${guess.has(l.id) ? '<br><span class="badge warn" data-guess="' + l.id + '" title="Only a guess – will be listed under Categorise Payments for you to confirm">? please confirm</span>' : ''}</td></tr>`).join('')}</tbody></table></div>
       <div class="row" style="justify-content:flex-end;margin-top:10px"><button class="btn primary" id="pw-go">Post selected</button></div>`, { wide: true });
     const box = $('.modal-box'); box.style.maxWidth = '1250px';
     const totals = () => {
@@ -385,10 +393,11 @@ const Recon = (() => {
     };
     totals();
     m.root.addEventListener('change', (e) => {
+      if (!document.getElementById('pw-go')) return; // wizard closed – the modal root is shared
       const t = e.target;
       if (t.dataset.sel) {
-        const l = lines.find(x => x.id === t.dataset.sel); choice[l.id] = t.value; touched.add(l.id); const p = normPayee(payeeOf(l.desc));
-        if (p) for (const o of lines) if (o !== l && !!o.credit === !!l.credit && normPayee(payeeOf(o.desc)) === p) { choice[o.id] = t.value; const sel = m.root.querySelector(`[data-sel="${o.id}"]`); if (sel) sel.value = t.value; }
+        const l = lines.find(x => x.id === t.dataset.sel); choice[l.id] = t.value; touched.add(l.id); guess.delete(l.id); const gb = m.root.querySelector(`[data-guess="${l.id}"]`); if (gb) gb.remove(); const p = normPayee(payeeOf(l.desc));
+        if (p) for (const o of lines) if (o !== l && !!o.credit === !!l.credit && normPayee(payeeOf(o.desc)) === p) { choice[o.id] = t.value; touched.add(o.id); guess.delete(o.id); const ob = m.root.querySelector(`[data-guess="${o.id}"]`); if (ob) ob.remove(); const sel = m.root.querySelector(`[data-sel="${o.id}"]`); if (sel) sel.value = t.value; }
       }
       if (t.id === 'pw-all') m.root.querySelectorAll('[data-chk]').forEach(c => { if (c.closest('tr').style.display !== 'none') c.checked = t.checked; });
       totals();
@@ -407,12 +416,15 @@ const Recon = (() => {
         const t = type === 'contra'
           ? { id: U.uid(), date: l.date, type: 'contra', direction: rest, category: 'Contra', description: (l.desc || (rest === 'c2b' ? 'Cash deposited' : 'Cash withdrawn')).slice(0, 200), amount: amt, mode: 'Transfer', reference: ref, bankRef: l.ref || '', source: 'statement', stmt: st.id, status: 'active', createdBy: who, createdAt: now }
           : { id: U.uid(), date: l.date, type, category: rest, description: (l.desc || rest).slice(0, 200), amount: amt, mode: st.source === 'paytm' ? 'UPI' : 'Bank Transfer (NEFT/RTGS/IMPS)', party: payee, reference: ref, bankRef: l.ref || '', source: 'statement', stmt: st.id, status: 'active', createdBy: who, createdAt: now };
+        if (type !== 'contra' && guess.has(l.id)) t.review = true;
         db().transactions.push(t); link(l, { kind: 'txn', id: t.id }, st, false); created++;
       }
       // a newly posted bank Paytm settlement may cover lines of an uploaded Paytm report
       db().statements.filter(x => x.source === 'paytm').forEach(x => autoMatch(x));
       await Store.commit('RECON_POST', `${st.name}: ${created} entries created, ${linked} linked to existing`);
-      U.closeModal(); toast(`${created} entries posted${linked ? ' · ' + linked + ' already in books (linked)' : ''}`, 'ok'); done();
+      U.closeModal(); toast(`${created} entries posted${linked ? ' · ' + linked + ' already in books (linked)' : ''}`, 'ok'); App.navBadges(); done();
+      const q = Categorise.count();
+      if (q && await ask('Categories to confirm', `<b>${q}</b> entries were posted under a guessed category (e.g. “Other Expense”) because the app could not tell what the payment was for.<br>Review them now? (They stay listed under <b>Categorise Payments</b> until you confirm.)`, { okText: 'Review now' })) location.hash = '#/categorise';
     };
   }
 

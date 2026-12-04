@@ -185,6 +185,12 @@ const Store = (() => {
     if (!s.panStatus) s.panStatus = 'pending';
     if (!s.g80Status) { if (s.exemption80G) { s.g80Status = 'approved'; s.g80Urn = s.exemption80G; } else s.g80Status = 'applied'; }
     if (!s.audited) s.audited = {};
+    if (!s.payeeNotes) s.payeeNotes = {};
+    // one-time: statement entries posted earlier under a fallback category go to the review queue
+    if (!s.reviewQueueInit) {
+      s.reviewQueueInit = true;
+      for (const t of db.transactions) if (t.source === 'statement' && t.status !== 'void' && ['Other Expense', 'Other Income', 'Donation – Bank Transfer'].includes(t.category)) t.review = true;
+    }
     for (const c of ['Accounting Charges', 'Audit Fee', 'Bhandara']) if (!s.expenseCategories.includes(c)) s.expenseCategories.push(c);
     if (!s.payeeRules) s.payeeRules = {};
     // known regular payees (bank narration name → category); a rule changed by the user is never overwritten
