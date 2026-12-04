@@ -197,6 +197,18 @@ const Recon = (() => {
         const mp = {}; document.querySelectorAll('#rc-map [data-f]').forEach(s => { if (s.value !== '') mp[s.dataset.f] = Number(s.value); });
         if (mp.date === undefined) return toast('Choose the Date column.', 'bad');
         if (mp.credit === undefined && mp.debit === undefined && mp.amount === undefined) return toast('Choose Credit/Debit or Amount column.', 'bad');
+        try { const st = await ingest(rows, hi, mp, fileName, source, name, check); location.hash = '#/reconcile?open=' + st.id; } catch (er) { toast(er.message, 'bad'); }
+      };
+      draw();
+    }
+  }
+
+  /** read the rows of an uploaded statement into a new statement (duplicates skipped) and tally it */
+  async function ingest(rows, hi, mp, fileName, source, name, check) {
+        const head = (rows[hi] || []).map(nrm);
+        // Paytm: the payer's mobile / name, when the report has them (used to issue receipts)
+        const xcol = (names) => { for (const n of names) { const i = head.indexOf(n); if (i >= 0) return i; } return -1; };
+        const iMob = xcol(['payment mobile number', 'customer mobile', 'mobile number', 'mobile']), iNick = xcol(['customer nickname', 'customer name', 'payer name']), iVpa = xcol(['customer vpa', 'payer vpa', 'vpa']);
         const g = (r, k) => { if (mp[k] === undefined) return ''; const v = r[mp[k]]; return v instanceof Date ? v : String(v ?? '').trim().replace(/^'+|'+$/g, ''); };
         const existing = new Set(db().statements.filter(s => s.source === source).flatMap(s => s.lines.map(l => l.sig)));
         const lines = []; let skipped = 0, dups = 0, failed = 0;
@@ -217,9 +229,11 @@ const Recon = (() => {
           const sig = [date, credit, debit, refNorm(ref), refNorm(ref2), refNorm(desc).slice(0, 40)].join('|');
           if (existing.has(sig) || lines.some(l => l.sig === sig)) { dups++; continue; }
           const balRaw = String(g(r, 'bal') || ''); const bal = balRaw ? money(balRaw) * (/dr\.?$/i.test(balRaw) ? -1 : 1) : null;
-          lines.push({ id: U.uid(), date, desc, ref, ref2, credit, debit, fee: round2(Math.abs(money(g(r, 'fee')))), gst: round2(Math.abs(money(g(r, 'gst')))), payout: String(g(r, 'payout') || ''), bal, status: 'unmatched', sig });
+          const cell = (i) => i >= 0 ? String(r[i] ?? '').trim().replace(/^'+|'+$/g, '') : '';
+          const extra = source === 'paytm' ? { payMobile: U.cleanMobile(cell(iMob)), payName: cell(iNick), vpa: cell(iVpa) || desc } : {};
+          lines.push({ id: U.uid(), date, desc, ref, ref2, credit, debit, fee: round2(Math.abs(money(g(r, 'fee')))), gst: round2(Math.abs(money(g(r, 'gst')))), payout: String(g(r, 'payout') || ''), bal, status: 'unmatched', sig, ...extra });
         }
-        if (!lines.length) return toast(`No new lines found (${dups} already uploaded earlier, ${skipped} without date/amount${failed ? ', ' + failed + ' not successful' : ''}).`, 'bad');
+        if (!lines.length) throw new Error(`No new lines found (${dups} already uploaded earlier, ${skipped} without date/amount${failed ? ', ' + failed + ' not successful' : ''}).`);
         const dates = lines.map(l => l.date).sort();
         const st = { id: U.uid(), source, name, file: fileName, uploadedAt: Date.now(), by: Store.session.username, from: dates[0], to: dates[dates.length - 1], lines, mapping: mp, dups };
         // statement opening / closing balance (lines may be listed newest-first or oldest-first)
@@ -233,10 +247,14 @@ const Recon = (() => {
         const r = autoMatch(st);
         await Store.commit('RECON_UPLOAD', `${source} ${fileName}: ${lines.length} lines, ${r.auto} auto-matched, ${r.sugg} suggested`);
         toast(`${lines.length} lines loaded · ${r.auto} matched · ${r.sugg} suggested${dups ? ' · ' + dups + ' duplicates skipped' : ''}${failed ? ' · ' + failed + ' failed txns skipped' : ''}`, 'ok');
-        location.hash = '#/reconcile?open=' + st.id;
-      };
-      draw();
-    }
+        return st;
+  }
+  /** upload a Paytm report without the column screen (the Paytm for Business layout is known) */
+  async function uploadPaytm(file) {
+    const rows = await V.readTable(file); if (rows.length < 2) throw new Error('No rows found in this file.');
+    const hi = detectHeader(rows), mp = guessMap(rows[hi] || [], 'paytm');
+    if (mp.date === undefined || mp.amount === undefined) throw new Error('This does not look like a Paytm transactions report – upload it under Bank / Paytm Tally instead.');
+    return ingest(rows, hi, mp, file.name, 'paytm', 'Paytm', null);
   }
 
   let filterState = 'todo';
@@ -448,5 +466,5 @@ const Recon = (() => {
     return m;
   }
 
-  return { view, linkRecord, autoMatch, payeeOf, suggestPost };
+  return { view, linkRecord, autoMatch, payeeOf, suggestPost, uploadPaytm };
 })();

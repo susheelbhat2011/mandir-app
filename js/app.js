@@ -11,7 +11,7 @@ const App = (() => {
   function can(p) { const s = Store.session; if (!s) return false; const list = PERMS[s.role] || []; return list.includes('*') || list.includes(p); }
 
   const ROUTES = {
-    dashboard: V.dashboard, donate: V.donate, receipts: V.receipts, devotees: V.devotees, calendar: Bookings.calendar, bookings: Bookings.list, mis: MIS.donors, analysis: MIS.expenses, reconcile: Recon.view, audited: Audited.view, categorise: Categorise.view, cloud: CloudView.view, approvals: Approvals.view,
+    dashboard: V.dashboard, donate: V.donate, receipts: V.receipts, devotees: V.devotees, calendar: Bookings.calendar, bookings: Bookings.list, mis: MIS.donors, analysis: MIS.expenses, reconcile: Recon.view, audited: Audited.view, categorise: Categorise.view, cloud: CloudView.view, approvals: Approvals.view, paytm: UpiReceipts.view,
     accounts: V.accounts, import: V.importView, reports: V.reports, settings: V.settings, users: V.users, backup: V.backup, audit: V.audit,
   };
 
@@ -50,6 +50,8 @@ const App = (() => {
   function navBadges() {
     const ap = $('#sidebar a[data-route="approvals"]');
     if (ap && Store.db) { const n = Approvals.pendingCount(); let b = ap.querySelector('.nbadge'); if (!n) { if (b) b.remove(); } else { if (!b) { b = document.createElement('span'); b.className = 'nbadge'; ap.appendChild(b); } b.textContent = n; } }
+    const pt = $('#sidebar a[data-route="paytm"]');
+    if (pt && Store.db) { const n = UpiReceipts.count(); let b = pt.querySelector('.nbadge'); if (!n) { if (b) b.remove(); } else { if (!b) { b = document.createElement('span'); b.className = 'nbadge'; pt.appendChild(b); } b.textContent = n; } }
     const a = $('#sidebar a[data-route="categorise"]'); if (!a || !Store.db) return;
     const n = Categorise.count(); let b = a.querySelector('.nbadge');
     if (!n) { if (b) b.remove(); return; }
