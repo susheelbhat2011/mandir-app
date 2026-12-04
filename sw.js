@@ -1,6 +1,6 @@
 /* Offline support: always tries the network first (so updates arrive), falls back to the cached copy when offline. */
-const CACHE = 'sgsmt-v2';
-const FILES = ['./', 'index.html', 'css/app.css', 'js/util.js', 'js/store.js', 'js/receipt.js', 'js/charts.js', 'js/views.js', 'js/bookings.js', 'js/app.js',
+const CACHE = 'sgsmt-v3';
+const FILES = ['./', 'index.html', 'css/app.css', 'js/util.js', 'js/store.js', 'js/receipt.js', 'js/charts.js', 'js/views.js', 'js/bookings.js', 'js/app.js', 'js/mis.js', 'js/recon.js',
   'assets/logo.png', 'assets/qr-payment.png', 'assets/qr-visit.png', 'assets/icon-192.png', 'assets/icon-512.png', 'manifest.webmanifest'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())); });

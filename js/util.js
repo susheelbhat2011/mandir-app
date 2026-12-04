@@ -64,8 +64,9 @@ const U = (() => {
     if (typeof v === 'number' || /^\d{5}(\.\d+)?$/.test(String(v).trim())) {
       const n = Number(v); if (n > 20000 && n < 80000) { const d = new Date(Math.round((n - 25569) * 86400 * 1000)); return toISO(new Date(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate())); }
     }
-    const s = String(v).trim();
+    let s = String(v).trim();
     let m = s.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})/);
+    if (/^\d{1,2}[-/.]/.test(s)) s = s.replace(/[ T]\d{1,2}:\d{2}.*$/, '').trim();
     if (m) return valid(+m[1], +m[2], +m[3]);
     m = s.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{2,4})$/);
     if (m) { let y = +m[3]; if (y < 100) y += 2000; return valid(y, +m[2], +m[1]); }

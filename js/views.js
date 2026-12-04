@@ -10,20 +10,55 @@ const V = (() => {
 
   // ================= shared data helpers =================
   const findDevotee = (mobile) => db().devotees.find(d => d.mobile === U.cleanMobile(mobile));
+  const TITLES = ['', 'Shri', 'Smt.', 'Mr.', 'Mrs.', 'Ms.', 'Dr.', 'Kumari', 'Late', 'M/s'];
+  const STATES = ['Haryana', 'Delhi', 'Uttar Pradesh', 'Rajasthan', 'Punjab', 'Himachal Pradesh', 'Jammu & Kashmir', 'Uttarakhand', 'Chandigarh', 'Maharashtra', 'Karnataka', 'Tamil Nadu', 'Telangana', 'Andhra Pradesh', 'Kerala', 'Gujarat', 'Madhya Pradesh', 'Chhattisgarh', 'Bihar', 'Jharkhand', 'West Bengal', 'Odisha', 'Assam', 'Goa', 'Sikkim', 'Tripura', 'Meghalaya', 'Manipur', 'Mizoram', 'Nagaland', 'Arunachal Pradesh', 'Ladakh', 'Puducherry', 'Andaman & Nicobar', 'Dadra & Nagar Haveli and Daman & Diu', 'Lakshadweep'];
+  const TITLE_RE = /^(shri|shree|sri|smt\.?|mr\.?|mrs\.?|ms\.?|dr\.?|kumari|km\.?|late|m\/s\.?)\s+/i;
+  const normTitle = (t) => { t = String(t || '').trim(); if (!t) return ''; const f = TITLES.find(x => x && x.replace('.', '').toLowerCase() === t.replace('.', '').toLowerCase()); return f || U.titleCase(t); };
+  const composeName = (o) => [o.title, o.firstName, o.lastName].filter(Boolean).join(' ').trim();
+  const composeAddress = (o) => { const cs = [o.city, o.state].filter(Boolean).join(', '); return [o.addr1, o.addr2, cs + (o.pin ? ' - ' + o.pin : '')].map(x => String(x || '').trim()).filter(Boolean).join(', '); };
+  function splitName(full) {
+    full = String(full || '').trim().replace(/\s+/g, ' '); let title = '';
+    const m = full.match(TITLE_RE); if (m) { title = normTitle(m[1]); full = full.slice(m[0].length); }
+    const parts = full.split(' ').filter(Boolean);
+    return { title, firstName: U.titleCase(parts.length > 1 ? parts.slice(0, -1).join(' ') : parts.join(' ')), lastName: U.titleCase(parts.length > 1 ? parts[parts.length - 1] : '') };
+  }
+  /** Bring any person-shaped input (full name/address or split fields) to the standard field set. */
+  function normPerson(x) {
+    const o = {};
+    const has = (k) => x[k] !== undefined && String(x[k]).trim() !== '';
+    if (has('firstName') || has('lastName')) { o.title = normTitle(x.title); o.firstName = U.titleCase(x.firstName || ''); o.lastName = U.titleCase(x.lastName || ''); }
+    else if (has('name')) Object.assign(o, splitName(x.name), has('title') ? { title: normTitle(x.title) } : {});
+    for (const k of ['addr1', 'addr2', 'city', 'state']) if (has(k)) o[k] = k === 'city' || k === 'state' ? U.titleCase(x[k]) : String(x[k]).trim();
+    if (!has('addr1') && has('address') && !has('city')) o.addr1 = String(x.address).trim();
+    if (has('pin')) o.pin = String(x.pin).replace(/\D/g, '');
+    if (has('pan')) o.pan = String(x.pan).toUpperCase().trim();
+    if (has('email')) o.email = String(x.email).trim().toLowerCase();
+    for (const k of ['type', 'memberNo', 'dob', 'notes']) if (has(k)) o[k] = String(x[k]).trim();
+    return o;
+  }
+  const PERSON_KEYS = ['title', 'firstName', 'lastName', 'addr1', 'addr2', 'city', 'state', 'pin', 'pan', 'email', 'type', 'memberNo', 'dob', 'notes'];
   /** Create or update a devotee by mobile. Only non-empty incoming values overwrite. Returns devotee. */
   function upsertDevotee(x, { overwrite = true } = {}) {
-    const mobile = U.cleanMobile(x.mobile);
+    const mobile = U.cleanMobile(x.mobile); const n = normPerson(x);
     let d = findDevotee(mobile); const changes = [];
     if (!d) {
-      d = { id: U.uid(), mobile, name: x.name, email: x.email || '', address: x.address || '', pan: (x.pan || '').toUpperCase(), type: x.type || 'Devotee', memberNo: x.memberNo || '', dob: x.dob || '', notes: x.notes || '', createdAt: Date.now(), updatedAt: Date.now(), createdBy: Store.session.username };
-      db().devotees.push(d); changes.push('new');
+      d = { id: U.uid(), mobile, title: '', firstName: '', lastName: '', addr1: '', addr2: '', city: '', state: '', pin: '', pan: '', email: '', type: 'Devotee', memberNo: '', dob: '', notes: '', createdAt: Date.now(), updatedAt: Date.now(), createdBy: Store.session.username };
+      Object.assign(d, n); db().devotees.push(d); changes.push('new');
     } else if (overwrite) {
-      for (const k of ['name', 'email', 'address', 'pan', 'type', 'memberNo', 'dob', 'notes']) {
-        if (x[k] !== undefined && x[k] !== '' && x[k] !== d[k]) { changes.push(k); d[k] = k === 'pan' ? x[k].toUpperCase() : x[k]; }
-      }
+      for (const k of PERSON_KEYS) if (n[k] !== undefined && n[k] !== '' && n[k] !== d[k]) { changes.push(k); d[k] = n[k]; }
       if (changes.length) d.updatedAt = Date.now();
     }
+    d.name = composeName(d); d.address = composeAddress(d);
     return { devotee: d, changes };
+  }
+  /** One-time upgrade of older records (single name/address fields) to the split field set. */
+  function normalizeDevotees() {
+    let n = 0;
+    for (const d of db().devotees) {
+      if (d.firstName === undefined) { Object.assign(d, { title: '', firstName: '', lastName: '', addr1: '', addr2: '', city: '', state: '', pin: '' }, splitName(d.name), { addr1: d.address || '' }); n++; }
+      d.name = composeName(d) || d.name; d.address = composeAddress(d);
+    }
+    return n;
   }
   const activeDonations = () => db().donations.filter(d => d.status !== 'void' && d.chequeStatus !== 'bounced');
   const realizedDonations = () => activeDonations().filter(d => d.chequeStatus !== 'pending');
@@ -39,13 +74,17 @@ const V = (() => {
     for (const t of db().transactions) {
       if (t.status === 'void') continue;
       if ((from && t.date < from) || (to && t.date > to)) continue;
+      if (t.type === 'contra') { e.push({ date: t.date, type: 'contra', category: t.direction === 'b2c' ? 'Contra – Bank → Cash' : 'Contra – Cash → Bank', description: t.description, amount: t.amount, account: t.direction === 'b2c' ? 'Cash' : 'Bank', direction: t.direction, mode: 'Transfer', ref: t.reference || '', src: 'manual', id: t.id, ts: t.createdAt }); continue; }
       e.push({ date: t.date, type: t.type, category: t.category, description: t.description + (t.party ? ' · ' + t.party : ''), amount: t.amount, account: accountOf(t.mode), mode: t.mode, ref: t.reference || '', src: t.source === 'import' ? 'import' : 'manual', id: t.id, ts: t.createdAt });
     }
     return e.sort((a, b) => a.date.localeCompare(b.date) || (a.ts || 0) - (b.ts || 0));
   }
   function balances(upto) {
     const s = S(); let cash = Number(s.openingCash) || 0, bank = Number(s.openingBank) || 0;
-    for (const e of ledger(s.openingDate || null, upto)) { const sign = e.type === 'income' ? 1 : -1; if (e.account === 'Cash') cash += sign * e.amount; else bank += sign * e.amount; }
+    for (const e of ledger(s.openingDate || null, upto)) {
+      if (e.type === 'contra') { const k = e.direction === 'b2c' ? 1 : -1; cash += k * e.amount; bank -= k * e.amount; continue; }
+      const sign = e.type === 'income' ? 1 : -1; if (e.account === 'Cash') cash += sign * e.amount; else bank += sign * e.amount;
+    }
     return { cash: round2(cash), bank: round2(bank) };
   }
   function bookingFinance(b) {
@@ -145,26 +184,25 @@ const V = (() => {
     if (!can('donate')) return denied(el);
     const s = S(); const td = today();
     const booking = params.booking ? db().bookings.find(b => b.id === params.booking) : null;
-    const pre = booking ? { mobile: booking.mobile, name: booking.name, email: booking.email, address: booking.address, purpose: s.donationPurposes.includes('Puja / Venue Booking') ? 'Puja / Venue Booking' : s.donationPurposes[0], amount: bookingFinance(booking).advanceDue || bookingFinance(booking).pending } : {};
+    const bdev = booking && findDevotee(booking.mobile);
+    const pre = booking ? { ...(bdev || normPerson(booking)), mobile: booking.mobile, purpose: s.donationPurposes.includes('Puja / Venue Booking') ? 'Puja / Venue Booking' : s.donationPurposes[0], amount: bookingFinance(booking).advanceDue || bookingFinance(booking).pending } : {};
+    if (!booking) { if (params.amount) pre.amount = params.amount; if (params.mobile) pre.mobile = params.mobile; }
+    const stmtLink = params.stmt && params.line ? { stmt: params.stmt, line: params.line } : null;
     const res = booking && db().resources.find(r => r.id === booking.resourceId);
     el.innerHTML = `<h2>${booking ? 'Booking Payment' : 'New Donation'}</h2>
-      ${booking ? `<div class="warnbox">Payment for booking <b>${esc(booking.bookingNo)}</b> – ${esc(res && res.name)} on ${esc(fmtDate(booking.date))} (${esc(booking.slot)}). Balance due: <b>${inr(bookingFinance(booking).pending)}</b></div>` : ''}
+      ${stmtLink ? '<div class="warnbox">Creating a receipt for an unmatched bank / Paytm entry – it will be linked automatically when saved.</div>' : ''}${booking ? `<div class="warnbox">Payment for booking <b>${esc(booking.bookingNo)}</b> – ${esc(res && res.name)} on ${esc(fmtDate(booking.date))} (${esc(booking.slot)}). Balance due: <b>${inr(bookingFinance(booking).pending)}</b></div>` : ''}
       <form id="don-form" class="card" autocomplete="off" novalidate>
         <div class="grid g3">
           <label>Mobile number *<input name="mobile" id="f-mobile" inputmode="numeric" maxlength="14" placeholder="10-digit mobile" required value="${esc(pre.mobile || '')}"></label>
-          <label>Date *<input type="date" name="date" value="${td}" max="${td}" min="${U.addDays(td, -(can('backdate') ? 3650 : Number(s.backdateDays) || 0))}" required></label>
+          <label>Date *<input type="date" name="date" value="${esc(params.date || td)}" max="${td}" min="${U.addDays(td, -(can('backdate') ? 3650 : Number(s.backdateDays) || 0))}" required></label>
           <label>On account of *<select name="purpose">${opts(s.donationPurposes, pre.purpose || s.donationPurposes[0])}</select></label>
         </div>
         <div class="lookup-status" id="lookup-status"></div>
-        <div class="grid g2">
-          <label>Received from (Mr./Ms.) *<input name="name" required maxlength="100" value="${esc(pre.name || '')}"></label>
-          <label>Email<input name="email" type="email" maxlength="100" value="${esc(pre.email || '')}"></label>
-        </div>
-        <label>Address<input name="address" maxlength="250" value="${esc(pre.address || '')}"></label>
+        ${personFields(pre)}
         <div class="grid g3">
           <label>Amount (₹) *<input name="amount" id="f-amount" type="number" min="1" step="0.01" required value="${pre.amount || ''}"></label>
-          <label>Mode of payment *<select name="mode" id="f-mode">${opts(s.modes, 'Cash')}</select></label>
-          <label>PAN (for 80G, optional)<input name="pan" maxlength="10" style="text-transform:uppercase"></label>
+          <label>Mode of payment *<select name="mode" id="f-mode">${opts(s.modes, params.mode && s.modes.includes(params.mode) ? params.mode : 'Cash')}</select></label>
+          <label>Reference shown in bank / Paytm (optional)<input name="bankNote" maxlength="60" placeholder="for reconciliation"></label>
         </div>
         <div class="amount-words" id="amount-words"></div>
         <div class="grid g3 hidden" id="cheque-fields">
@@ -173,7 +211,7 @@ const V = (() => {
           <label>Drawn on (Bank & Branch) *<input name="bankDrawn" maxlength="80"></label>
         </div>
         <div class="grid g3 hidden" id="ref-fields">
-          <label>UPI / UTR / Transaction ref. *<input name="upiRef" maxlength="40"></label>
+          <label>UPI / UTR / Transaction ref. *<input name="upiRef" maxlength="40" value="${esc(params.ref || '')}"></label>
         </div>
         <label>Remarks (printed after purpose)<input name="remarks" maxlength="120" placeholder="e.g. In memory of …"></label>
         <div id="don-warn"></div>
@@ -186,7 +224,7 @@ const V = (() => {
       if (!U.isMobile(m)) { st.innerHTML = '<span class="error">Enter a valid 10-digit Indian mobile number.</span>'; return; }
       const d = findDevotee(m);
       if (d) {
-        f.name.value = d.name; f.email.value = d.email || ''; f.address.value = d.address || ''; f.pan.value = d.pan || '';
+        fillPerson(f, d);
         const cnt = db().donations.filter(x => x.mobile === m && x.status !== 'void');
         st.innerHTML = `<span class="badge ok">✔ ${esc(d.type || 'Devotee')} found</span> ${esc(d.name)}${d.memberNo ? ' · Member No. ' + esc(d.memberNo) : ''} · ${cnt.length} earlier donation(s) totalling ${inr(sum(cnt, x => x.amount))}. Details filled – edit if they have changed.`;
       } else st.innerHTML = '<span class="badge info">New devotee</span> Not in the database – details will be saved automatically.';
@@ -215,7 +253,7 @@ const V = (() => {
       const x = formData(f);
       const err = validateDonation(x);
       if (err) return toast(err, 'bad');
-      x.mobile = U.cleanMobile(x.mobile); x.name = U.titleCase(x.name); x.amount = round2(x.amount); x.pan = (x.pan || '').toUpperCase();
+      x.mobile = U.cleanMobile(x.mobile); x.amount = round2(x.amount); Object.assign(x, normPerson(x)); x.name = composeName(x); x.address = composeAddress(x);
       const dup = db().donations.find(d => d.status !== 'void' && d.mobile === x.mobile && d.amount === x.amount && d.date === x.date);
       if (dup && !(await ask('Possible duplicate', `Receipt <b>${esc(dup.receiptNo)}</b> for ${inr(dup.amount)} was already issued to ${esc(dup.name)} on this date. Issue another receipt?`, { okText: 'Yes, issue another' }))) return;
       if (x.amount >= 100000 && !(await ask('Confirm amount', `Please confirm the amount: <b>${inr(x.amount)}</b><br>(${esc(U.amountInWords(x.amount))})`, { okText: 'Amount is correct' }))) return;
@@ -224,24 +262,44 @@ const V = (() => {
         const { devotee, changes } = upsertDevotee(x);
         const d = {
           id: U.uid(), receiptNo: Store.nextNo('R', x.date), fy: fy(x.date), date: x.date, devoteeId: devotee.id,
-          mobile: x.mobile, name: x.name, address: x.address, email: x.email, pan: x.pan, amount: x.amount, amountWords: U.amountInWords(x.amount),
+          mobile: x.mobile, name: devotee.name, address: devotee.address, city: devotee.city, state: devotee.state, pin: devotee.pin, email: x.email || '', pan: x.pan || '', bankNote: x.bankNote || '', amount: x.amount, amountWords: U.amountInWords(x.amount),
           mode: x.mode, chequeNo: /cheque|draft/i.test(x.mode) ? x.chequeNo : '', chequeDate: /cheque|draft/i.test(x.mode) ? x.chequeDate : '',
           bankDrawn: /cheque|draft/i.test(x.mode) ? x.bankDrawn : '', upiRef: /upi|transfer|neft|card/i.test(x.mode) ? x.upiRef : '',
           purpose: x.purpose, remarks: x.remarks, status: 'active', chequeStatus: /cheque|draft/i.test(x.mode) ? 'pending' : null,
           bookingId: booking ? booking.id : null, createdBy: Store.session.username, createdByName: Store.session.name, createdAt: Date.now(), printCount: 0,
         };
         db().donations.push(d);
+        if (stmtLink && typeof Recon !== 'undefined') Recon.linkRecord(stmtLink.stmt, stmtLink.line, 'donation', d.id);
         await Store.commit('RECEIPT_ISSUE', `${d.receiptNo} ${d.name} ${inr(d.amount)} ${d.mode}${changes.length && changes[0] !== 'new' ? ' · devotee updated: ' + changes.join(',') : changes[0] === 'new' ? ' · new devotee' : ''}`);
         toast('Receipt ' + d.receiptNo + ' saved', 'ok');
-        if (booking) { location.hash = '#/bookings'; setTimeout(() => showReceipt(d, { fresh: true }), 80); }
+        if (booking || stmtLink) { location.hash = booking ? '#/bookings' : '#/reconcile?open=' + stmtLink.stmt; setTimeout(() => showReceipt(d, { fresh: true }), 120); }
         else { donate(el); showReceipt(d, { fresh: true }); }
       } catch (e2) { btn.disabled = false; toast(e2.message, 'bad'); }
     });
   }
+  function personFields(p = {}) {
+    return `<div class="grid g3">
+        <label>Title<select name="title">${TITLES.map(t => `<option value="${esc(t)}" ${t === (p.title || '') ? 'selected' : ''}>${esc(t || '—')}</option>`).join('')}</select></label>
+        <label>First name *<input name="firstName" maxlength="60" value="${esc(p.firstName || '')}"></label>
+        <label>Last name<input name="lastName" maxlength="60" value="${esc(p.lastName || '')}"></label></div>
+      <div class="grid g2">
+        <label>Address line 1<input name="addr1" maxlength="120" value="${esc(p.addr1 || '')}" placeholder="House / flat no., street"></label>
+        <label>Address line 2<input name="addr2" maxlength="120" value="${esc(p.addr2 || '')}" placeholder="Sector / locality"></label></div>
+      <div class="grid g4">
+        <label>City<input name="city" maxlength="50" value="${esc(p.city || '')}" list="dl-cities"></label>
+        <label>State<input name="state" maxlength="50" value="${esc(p.state || '')}" list="dl-states"></label>
+        <label>Postal code<input name="pin" inputmode="numeric" maxlength="6" value="${esc(p.pin || '')}"></label>
+        <label>PAN No.<input name="pan" maxlength="10" style="text-transform:uppercase" value="${esc(p.pan || '')}"></label></div>
+      <label>Email ID<input name="email" type="email" maxlength="100" value="${esc(p.email || '')}"></label>
+      <datalist id="dl-states">${STATES.map(x => `<option value="${esc(x)}">`).join('')}</datalist>
+      <datalist id="dl-cities">${[...new Set(['Gurugram', 'New Delhi', 'Delhi', 'Faridabad', 'Noida', 'Ghaziabad', ...db().devotees.map(d => d.city).filter(Boolean)])].slice(0, 200).map(x => `<option value="${esc(x)}">`).join('')}</datalist>`;
+  }
+  function fillPerson(f, d) { for (const k of ['title', 'firstName', 'lastName', 'addr1', 'addr2', 'city', 'state', 'pin', 'pan', 'email']) if (f[k]) f[k].value = d[k] || ''; }
   function validateDonation(x) {
     const td = today();
     if (!U.isMobile(x.mobile)) return 'Enter a valid 10-digit mobile number.';
-    if (!x.name || x.name.length < 2) return 'Enter the donor name.';
+    if (!x.firstName || x.firstName.trim().length < 2) return 'Enter the donor\'s first name.';
+    if (x.pin && !/^\d{6}$/.test(x.pin)) return 'Postal code must be 6 digits.';
     if (!U.isEmail(x.email)) return 'Email address looks wrong.';
     if (x.pan && !U.isPAN(x.pan)) return 'PAN should look like ABCDE1234F.';
     if (!x.date || x.date > td) return 'Date cannot be in the future.';
@@ -337,8 +395,8 @@ const V = (() => {
       }
     };
     $('#rc-export').onclick = () => {
-      U.download(`receipts_${today()}.csv`, U.toCSV([['Receipt No', 'Date', 'Name', 'Mobile', 'Email', 'Address', 'PAN', 'Purpose', 'Remarks', 'Amount', 'Mode', 'Cheque/DD No', 'Cheque Date', 'Drawn On', 'UPI/UTR Ref', 'Status', 'Cheque Status', 'Cancel Reason', 'Issued By', 'Issued At'],
-        ...rows.map(d => [d.receiptNo, fmtDate(d.date), d.name, d.mobile, d.email, d.address, d.pan, d.purpose, d.remarks, d.amount, d.mode, d.chequeNo, fmtDate(d.chequeDate), d.bankDrawn, d.upiRef, d.status, d.chequeStatus || '', d.voidReason || '', d.createdBy, U.fmtDT(d.createdAt)])]));
+      U.download(`receipts_${today()}.csv`, U.toCSV([['Receipt No', 'Date', 'Name', 'Mobile', 'Email', 'Address', 'City', 'State', 'Postal Code', 'PAN', 'Purpose', 'Remarks', 'Amount', 'Mode', 'Cheque/DD No', 'Cheque Date', 'Drawn On', 'UPI/UTR Ref', 'Status', 'Cheque Status', 'Cancel Reason', 'Issued By', 'Issued At'],
+        ...rows.map(d => [d.receiptNo, fmtDate(d.date), d.name, d.mobile, d.email, d.address, d.city || '', d.state || '', d.pin || '', d.pan, d.purpose, d.remarks, d.amount, d.mode, d.chequeNo, fmtDate(d.chequeDate), d.bankDrawn, d.upiRef, d.status, d.chequeStatus || '', d.voidReason || '', d.createdBy, U.fmtDT(d.createdAt)])]));
     };
   }
 
@@ -347,54 +405,54 @@ const V = (() => {
     el.innerHTML = `<div class="card-head"><h2>Members / Devotees</h2><div class="spacer"></div>
       ${can('devotees') ? '<button class="btn primary" id="dv-add">+ Add</button>' : ''}<button class="btn" id="dv-export">Export CSV</button></div>
       <div class="card"><div class="toolbar"><input id="dv-q" placeholder="Search name / mobile / email / member no." style="flex:1">
-        <select id="dv-type"><option value="">All</option><option>Member</option><option>Devotee</option><option>Life Member</option><option>Trustee</option></select></div>
+        <select id="dv-type"><option value="">All types</option><option>Member</option><option>Devotee</option><option>Life Member</option><option>Trustee</option></select>
+        <select id="dv-city"><option value="">All cities</option>${[...new Set(db().devotees.map(d => d.city).filter(Boolean))].sort().map(c => `<option>${esc(c)}</option>`).join('')}</select>
+        ${can('import') ? '<a class="btn" href="#/import?kind=devotees">⬆ Upload list</a>' : ''}</div>
         <div id="dv-sum" class="small muted"></div>
-        <div class="table-wrap" style="max-height:65vh"><table><thead><tr><th>Name</th><th>Mobile</th><th>Email</th><th>Type</th><th class="num">Donations</th><th>Last</th><th></th></tr></thead><tbody id="dv-body"></tbody></table></div></div>`;
+        <div class="table-wrap" style="max-height:65vh"><table><thead><tr><th>Name</th><th>Mobile</th><th>City / State</th><th>Email</th><th>PAN</th><th>Type</th><th class="num">Donations</th><th>Last</th><th></th></tr></thead><tbody id="dv-body"></tbody></table></div></div>`;
     let rows = [];
     const stats = {};
     for (const d of activeDonations()) { const s = stats[d.mobile] || (stats[d.mobile] = { n: 0, t: 0, last: '' }); s.n++; s.t += d.amount; if (d.date > s.last) s.last = d.date; }
     const render = () => {
-      const q = $('#dv-q').value.trim().toLowerCase(), ty = $('#dv-type').value;
-      rows = db().devotees.filter(d => (!ty || d.type === ty) && (!q || [d.name, d.mobile, d.email, d.memberNo, d.address].some(v => String(v || '').toLowerCase().includes(q)))).sort((a, b) => a.name.localeCompare(b.name));
+      const q = $('#dv-q').value.trim().toLowerCase(), ty = $('#dv-type').value, city = $('#dv-city').value;
+      rows = db().devotees.filter(d => (!ty || d.type === ty) && (!city || d.city === city) && (!q || [d.name, d.mobile, d.email, d.memberNo, d.address, d.pan].some(v => String(v || '').toLowerCase().includes(q)))).sort((a, b) => (a.firstName || a.name).localeCompare(b.firstName || b.name));
       $('#dv-sum').textContent = `${rows.length} of ${db().devotees.length}`;
       $('#dv-body').innerHTML = rows.slice(0, 1000).map(d => { const st = stats[d.mobile] || { n: 0, t: 0, last: '' }; return `<tr>
-        <td><a href="#" data-hist="${d.id}">${esc(d.name)}</a>${d.memberNo ? '<br><span class="small muted">No. ' + esc(d.memberNo) + '</span>' : ''}</td><td>${esc(d.mobile)}</td><td>${esc(d.email)}</td>
+        <td><a href="#" data-hist="${d.id}" title="Donation history">${esc(d.name)}</a> <a href="#/mis?donor=${d.mobile}" class="small" title="Donor MIS statement">📈</a>${d.memberNo ? '<br><span class="small muted">No. ' + esc(d.memberNo) + '</span>' : ''}</td><td>${esc(d.mobile)}</td><td>${esc(d.city || '')}${d.state ? '<br><span class="small muted">' + esc(d.state) + (d.pin ? ' ' + esc(d.pin) : '') + '</span>' : ''}</td><td>${esc(d.email)}</td><td class="small">${esc(d.pan || '')}</td>
         <td><span class="badge ${d.type === 'Devotee' ? '' : 'info'}">${esc(d.type || 'Devotee')}</span></td><td class="num">${inr(st.t)}<br><span class="small muted">${st.n} receipt(s)</span></td><td class="nowrap">${esc(fmtDate(st.last))}</td>
-        <td class="nowrap">${can('devotees') ? `<button class="btn sm" data-edit="${d.id}">Edit</button>` : ''} ${can('donate') ? `<a class="btn sm" href="#/donate?mobile=${d.mobile}">Donate</a>` : ''}</td></tr>`; }).join('') || '<tr><td colspan="7" class="muted">No records.</td></tr>';
+        <td class="nowrap">${can('devotees') ? `<button class="btn sm" data-edit="${d.id}">Edit</button>` : ''} ${can('donate') ? `<a class="btn sm" href="#/donate?mobile=${d.mobile}">Donate</a>` : ''}</td></tr>`; }).join('') || '<tr><td colspan="9" class="muted">No records.</td></tr>';
     };
-    $('#dv-q').oninput = U.debounce(render, 150); $('#dv-type').onchange = render; render();
+    $('#dv-q').oninput = U.debounce(render, 150); $('#dv-type').onchange = $('#dv-city').onchange = render; render();
     $('#dv-add') && ($('#dv-add').onclick = () => editDevotee(null, render));
     $('#dv-body').onclick = (e) => {
       const t = e.target; if (t.dataset.edit) editDevotee(db().devotees.find(d => d.id === t.dataset.edit), render);
       if (t.dataset.hist) { e.preventDefault(); history(db().devotees.find(d => d.id === t.dataset.hist)); }
     };
-    $('#dv-export').onclick = () => U.download(`devotees_${today()}.csv`, U.toCSV([['Name', 'Mobile', 'Email', 'Address', 'Type', 'Member No', 'PAN', 'Date of Birth', 'Notes', 'Total Donated', 'Receipts', 'Last Donation'],
-      ...rows.map(d => { const st = stats[d.mobile] || { n: 0, t: 0, last: '' }; return [d.name, d.mobile, d.email, d.address, d.type, d.memberNo, d.pan, fmtDate(d.dob), d.notes, st.t, st.n, fmtDate(st.last)]; })]));
+    $('#dv-export').onclick = () => U.download(`devotees_${today()}.csv`, U.toCSV([['Title', 'First Name', 'Last Name', 'Address Line 1', 'Address Line 2', 'City', 'State', 'Postal Code', 'PAN No.', 'Mobile Number', 'Email ID', 'Type', 'Member No', 'Date of Birth', 'Notes', 'Total Donated', 'Receipts', 'Last Donation'],
+      ...rows.map(d => { const st = stats[d.mobile] || { n: 0, t: 0, last: '' }; return [d.title, d.firstName, d.lastName, d.addr1, d.addr2, d.city, d.state, d.pin, d.pan, d.mobile, d.email, d.type, d.memberNo, fmtDate(d.dob), d.notes, st.t, st.n, fmtDate(st.last)]; })]));
   }
   function editDevotee(d, done) {
     const isNew = !d; d = d || { type: 'Devotee' };
     const m = modal(`<h3>${isNew ? 'Add' : 'Edit'} Member / Devotee</h3><form id="dv-form" novalidate>
-      <div class="grid g2"><label>Mobile *<input name="mobile" value="${esc(d.mobile || '')}" ${isNew ? '' : 'readonly title="Mobile is the unique ID and cannot be changed"'} inputmode="numeric" maxlength="14"></label>
-      <label>Name *<input name="name" value="${esc(d.name || '')}" maxlength="100"></label>
-      <label>Email<input name="email" type="email" value="${esc(d.email || '')}"></label>
+      <div class="grid g4"><label>Mobile number *<input name="mobile" value="${esc(d.mobile || '')}" ${isNew ? '' : 'readonly title="Mobile is the unique ID and cannot be changed"'} inputmode="numeric" maxlength="14"></label>
       <label>Type<select name="type">${opts(['Devotee', 'Member', 'Life Member', 'Trustee'], d.type)}</select></label>
       <label>Member No.<input name="memberNo" value="${esc(d.memberNo || '')}"></label>
-      <label>PAN<input name="pan" value="${esc(d.pan || '')}" maxlength="10" style="text-transform:uppercase"></label>
       <label>Date of birth<input name="dob" type="date" value="${esc(d.dob || '')}"></label></div>
-      <label>Address<textarea name="address" rows="2">${esc(d.address || '')}</textarea></label>
+      ${personFields(d)}
       <label>Notes<input name="notes" value="${esc(d.notes || '')}"></label>
       <div class="row" style="justify-content:flex-end">${!isNew && can('admin') ? '<button type="button" class="btn danger" id="dv-del">Delete</button>' : ''}<button class="btn primary">Save</button></div></form>`);
     $('#dv-form').onsubmit = async (e) => {
       e.preventDefault(); const x = formData(e.target);
       x.mobile = U.cleanMobile(x.mobile);
       if (!U.isMobile(x.mobile)) return toast('Enter a valid 10-digit mobile.', 'bad');
-      if (!x.name) return toast('Name is required.', 'bad');
+      if (!x.firstName) return toast('First name is required.', 'bad');
+      if (x.pin && !/^\d{6}$/.test(x.pin)) return toast('Postal code must be 6 digits.', 'bad');
       if (!U.isEmail(x.email)) return toast('Invalid email.', 'bad');
       if (x.pan && !U.isPAN(x.pan)) return toast('Invalid PAN.', 'bad');
       if (isNew && findDevotee(x.mobile)) return toast('A devotee with this mobile already exists.', 'bad');
-      x.name = U.titleCase(x.name);
-      if (isNew) upsertDevotee(x); else { Object.assign(d, { ...x, pan: (x.pan || '').toUpperCase(), mobile: d.mobile, updatedAt: Date.now() }); }
-      await Store.commit(isNew ? 'DEVOTEE_ADD' : 'DEVOTEE_EDIT', `${x.name} ${x.mobile}`); m.close(); toast('Saved', 'ok'); done();
+      if (isNew) upsertDevotee(x);
+      else { const n = normPerson(x); for (const k of PERSON_KEYS) d[k] = n[k] !== undefined ? n[k] : ''; d.name = composeName(d); d.address = composeAddress(d); d.updatedAt = Date.now(); }
+      await Store.commit(isNew ? 'DEVOTEE_ADD' : 'DEVOTEE_EDIT', `${composeName(normPerson(x))} ${x.mobile}`); m.close(); toast('Saved', 'ok'); done();
     };
     $('#dv-del') && ($('#dv-del').onclick = async () => {
       if (db().donations.some(x => x.mobile === d.mobile) || db().bookings.some(x => x.mobile === d.mobile)) return toast('Cannot delete – this person has receipts/bookings. Edit instead.', 'bad');
@@ -417,10 +475,11 @@ const V = (() => {
     if (!can('accounts')) return denied(el);
     const s = S();
     el.innerHTML = `<div class="card-head"><h2>Accounts</h2><div class="spacer"></div>
-      <button class="btn primary" id="ac-inc">+ Income</button><button class="btn primary" id="ac-exp">+ Expense</button><button class="btn" id="ac-export">Export CSV</button></div>
+      <button class="btn primary" id="ac-inc">+ Income</button><button class="btn primary" id="ac-exp">+ Expense</button><button class="btn" id="ac-contra" title="Cash deposited in bank / cash withdrawn">⇄ Cash ↔ Bank</button>
+      <a class="btn" href="#/analysis">📊 Expense comparison</a><a class="btn" href="#/reconcile">🏦 Bank / Paytm tally</a><button class="btn" id="ac-export">Export CSV</button></div>
       <div class="kpis" id="ac-kpis"></div>
       <div class="card"><div class="toolbar">${periodPicker('ac')}
-        <select id="ac-type"><option value="">Income &amp; Expense</option><option value="income">Income only</option><option value="expense">Expense only</option></select>
+        <select id="ac-type"><option value="">Income &amp; Expense</option><option value="income">Income only</option><option value="expense">Expense only</option><option value="contra">Cash ↔ Bank transfers</option></select>
         <select id="ac-acct"><option value="">Cash &amp; Bank</option><option>Cash</option><option>Bank</option></select>
         <input id="ac-q" placeholder="Search"></div>
         <div class="table-wrap" style="max-height:60vh"><table><thead><tr><th>Date</th><th>Category</th><th>Description</th><th>A/c</th><th>Ref</th><th class="num">Income</th><th class="num">Expense</th><th></th></tr></thead><tbody id="ac-body"></tbody></table></div></div>`;
@@ -429,46 +488,54 @@ const V = (() => {
       const { from, to } = per(), ty = $('#ac-type').value, ac = $('#ac-acct').value, q = $('#ac-q').value.toLowerCase();
       const all = ledger(from, to);
       rows = all.filter(e => (!ty || e.type === ty) && (!ac || e.account === ac) && (!q || (e.category + ' ' + e.description + ' ' + e.ref).toLowerCase().includes(q)));
-      const inc = sum(all.filter(e => e.type === 'income'), e => e.amount), exp = sum(all.filter(e => e.type === 'expense'), e => e.amount), bal = balances(to || today());
+      const inc = sum(all.filter(e => e.type === 'income'), e => e.amount), exp = sum(all.filter(e => e.type === 'expense'), e => e.amount), balOn = to && to < today() ? to : today(), bal = balances(balOn);
       $('#ac-kpis').innerHTML = `<div class="kpi good"><div class="label">Income (period)</div><div class="value">${inr(inc)}</div></div>
         <div class="kpi alert"><div class="label">Expenses (period)</div><div class="value">${inr(exp)}</div></div>
         <div class="kpi"><div class="label">Surplus / (Deficit)</div><div class="value">${inr(inc - exp)}</div></div>
-        <div class="kpi"><div class="label">Cash in hand ${to ? 'on ' + fmtDate(to) : ''}</div><div class="value">${inr(bal.cash)}</div></div>
-        <div class="kpi"><div class="label">Bank balance ${to ? 'on ' + fmtDate(to) : ''}</div><div class="value">${inr(bal.bank)}</div></div>`;
-      $('#ac-body').innerHTML = rows.slice().reverse().slice(0, 2000).map(e => `<tr><td class="nowrap">${esc(fmtDate(e.date))}</td><td>${esc(e.category)}</td><td>${esc(e.description)}${e.src === 'import' ? ' <span class="badge">imported</span>' : ''}</td><td>${esc(e.account)}</td><td class="small">${esc(e.ref)}</td>
+        <div class="kpi"><div class="label">Cash in hand on ${fmtDate(balOn)}</div><div class="value">${inr(bal.cash)}</div></div>
+        <div class="kpi"><div class="label">Bank balance on ${fmtDate(balOn)}</div><div class="value">${inr(bal.bank)}</div></div>`;
+      $('#ac-body').innerHTML = rows.slice().reverse().slice(0, 2000).map(e => `<tr><td class="nowrap">${esc(fmtDate(e.date))}</td><td>${esc(e.category)}</td><td>${e.type === 'contra' ? `<b>⇄ ${inr(e.amount, 2)}</b> ` : ''}${esc(e.description)}${e.src === 'import' ? ' <span class="badge">imported</span>' : ''}${(db().transactions.find(t => t.id === e.id) || db().donations.find(d => d.id === e.id) || {}).recon ? ' <span class="badge ok" title="Tallied with bank / Paytm statement">✔ tallied</span>' : ''}</td><td>${esc(e.account)}</td><td class="small">${esc(e.ref)}</td>
         <td class="num">${e.type === 'income' ? inr(e.amount, 2) : ''}</td><td class="num">${e.type === 'expense' ? inr(e.amount, 2) : ''}</td>
         <td>${e.src !== 'receipt' && can('void') ? `<button class="btn sm danger" data-void="${e.id}">Void</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="8" class="muted">No entries.</td></tr>';
     };
     const per = wirePeriod('ac', render); render();
     ['ac-type', 'ac-acct'].forEach(id => $('#' + id).onchange = render); $('#ac-q').oninput = U.debounce(render, 150);
-    $('#ac-inc').onclick = () => txnForm('income', render); $('#ac-exp').onclick = () => txnForm('expense', render);
+    $('#ac-inc').onclick = () => txnForm('income', render); $('#ac-exp').onclick = () => txnForm('expense', render); $('#ac-contra').onclick = () => txnForm('contra', render);
     $('#ac-body').onclick = async (e) => {
       const id = e.target.dataset.void; if (!id) return; const t = db().transactions.find(x => x.id === id);
       const reason = await ask('Void entry', `${esc(t.type)} ${inr(t.amount)} – ${esc(t.description)}. Entries are never deleted; a voided entry is excluded from accounts.`, { input: 'Reason', danger: true, okText: 'Void' });
       if (!reason) return; t.status = 'void'; t.voidReason = reason; t.voidBy = Store.session.username;
       await Store.commit('TXN_VOID', `${t.type} ${t.amount} ${t.description} – ${reason}`); render();
     };
-    $('#ac-export').onclick = () => U.download(`ledger_${today()}.csv`, U.toCSV([['Date', 'Type', 'Category', 'Description', 'Account', 'Mode', 'Reference', 'Income', 'Expense'], ...rows.map(e => [fmtDate(e.date), e.type, e.category, e.description, e.account, e.mode, e.ref, e.type === 'income' ? e.amount : '', e.type === 'expense' ? e.amount : ''])]));
+    $('#ac-export').onclick = () => U.download(`ledger_${today()}.csv`, U.toCSV([['Date', 'Type', 'Category', 'Description', 'Account', 'Mode', 'Reference', 'Income', 'Expense', 'Transfer'], ...rows.map(e => [fmtDate(e.date), e.type, e.category, e.description, e.account, e.mode, e.ref, e.type === 'income' ? e.amount : '', e.type === 'expense' ? e.amount : '', e.type === 'contra' ? e.amount : ''])]));
   }
-  function txnForm(type, done) {
+  /** Add income / expense / contra entry. pre = optional prefill {date, amount, description, reference, mode, party}. done(txn) is called after saving. */
+  function txnForm(type, done, pre = {}) {
     const s = S(), cats = type === 'income' ? s.incomeCategories : s.expenseCategories;
-    const m = modal(`<h3>Add ${type === 'income' ? 'Income' : 'Expense'}</h3><form id="tx-form" novalidate>
-      <div class="grid g2"><label>Date *<input type="date" name="date" value="${today()}" max="${today()}"></label>
-      <label>Category *<select name="category">${opts(cats)}</select></label>
-      <label>Amount (₹) *<input type="number" name="amount" min="0.01" step="0.01"></label>
-      <label>Paid ${type === 'income' ? 'into' : 'from'} *<select name="mode">${opts(['Cash', 'Bank Transfer (NEFT/RTGS/IMPS)', 'UPI', 'Cheque'], 'Cash')}</select></label>
-      <label>${type === 'income' ? 'Received from' : 'Paid to'}<input name="party" maxlength="100"></label>
-      <label>Voucher / Bill / Cheque ref.<input name="reference" maxlength="60"></label></div>
-      <label>Description *<input name="description" maxlength="200"></label>
+    const title = type === 'contra' ? 'Cash ↔ Bank transfer (contra)' : type === 'income' ? 'Add Income' : 'Add Expense';
+    const m = modal(`<h3>${title}</h3><form id="tx-form" novalidate>
+      <div class="grid g2"><label>Date *<input type="date" name="date" value="${esc(pre.date || today())}" max="${today()}"></label>
+      ${type === 'contra' ? `<label>Direction *<select name="direction"><option value="c2b" ${pre.direction !== 'b2c' ? 'selected' : ''}>Cash deposited into bank</option><option value="b2c" ${pre.direction === 'b2c' ? 'selected' : ''}>Cash withdrawn from bank</option></select></label>`
+        : `<label>Category *<select name="category">${opts(cats, pre.category)}</select></label>`}
+      <label>Amount (₹) *<input type="number" name="amount" min="0.01" step="0.01" value="${esc(pre.amount || '')}"></label>
+      ${type === 'contra' ? '' : `<label>Paid ${type === 'income' ? 'into' : 'from'} *<select name="mode">${opts(['Cash', 'Bank Transfer (NEFT/RTGS/IMPS)', 'UPI', 'Cheque'], pre.mode || 'Cash')}</select></label>
+      <label>${type === 'income' ? 'Received from' : 'Paid to'}<input name="party" maxlength="100" value="${esc(pre.party || '')}"></label>`}
+      <label>Voucher / Bill / Cheque / UTR ref.<input name="reference" maxlength="60" value="${esc(pre.reference || '')}"></label></div>
+      <label>Description *<input name="description" maxlength="200" value="${esc(pre.description || (type === 'contra' ? 'Cash deposited in bank' : ''))}"></label>
       <div class="row" style="justify-content:flex-end"><button class="btn primary">Save</button></div></form>`);
     $('#tx-form').onsubmit = async (e) => {
       e.preventDefault(); const x = formData(e.target); const a = round2(x.amount);
       if (!x.date || x.date > today()) return toast('Invalid date.', 'bad');
       if (!(a > 0)) return toast('Enter a valid amount.', 'bad');
       if (!x.description) return toast('Description is required.', 'bad');
+      if (type === 'contra' && x.direction === 'c2b' && a > balances(x.date).cash + 0.01 && !(await ask('More than cash in hand', `Cash in hand on ${fmtDate(x.date)} is only ${inr(balances(x.date).cash)}. Record the deposit anyway?`))) return;
       if (type === 'expense' && /^cash$/i.test(x.mode) && a > 10000 && !(await ask('Cash payment above ₹10,000', 'Cash expenses above ₹10,000 to one party in a day are not allowed as deductions under Sec. 40A(3). Record anyway?'))) return;
-      db().transactions.push({ id: U.uid(), date: x.date, type, category: x.category, description: x.description, amount: a, mode: x.mode, party: x.party, reference: x.reference, source: 'manual', status: 'active', createdBy: Store.session.username, createdAt: Date.now() });
-      await Store.commit('TXN_ADD', `${type} ${a} ${x.category} ${x.description}`); m.close(); toast('Saved', 'ok'); done();
+      const t = type === 'contra'
+        ? { id: U.uid(), date: x.date, type, direction: x.direction, category: 'Contra', description: x.description, amount: a, mode: 'Transfer', reference: x.reference, source: pre.source || 'manual', status: 'active', createdBy: Store.session.username, createdAt: Date.now() }
+        : { id: U.uid(), date: x.date, type, category: x.category, description: x.description, amount: a, mode: x.mode, party: x.party, reference: x.reference, source: pre.source || 'manual', status: 'active', createdBy: Store.session.username, createdAt: Date.now() };
+      db().transactions.push(t);
+      if (pre.link && typeof Recon !== 'undefined') Recon.linkRecord(pre.link.stmt, pre.link.line, 'txn', t.id);
+      await Store.commit('TXN_ADD', `${type} ${a} ${t.category} ${x.description}`); U.closeModal(); toast('Saved', 'ok'); done(t);
     };
   }
 
@@ -476,12 +543,13 @@ const V = (() => {
   const TEMPLATES = {
     transactions: { title: 'Financial transactions (income / expenses / bank statement)', cols: ['Date', 'Type', 'Category', 'Description', 'Amount', 'Mode', 'Reference', 'Party'],
       sample: [['01-04-2026', 'Expense', 'Electricity', 'DHBVN bill April', '4560', 'Bank', 'TXN123', 'DHBVN'], ['02-04-2026', 'Income', 'Daan Patra (Donation Box)', 'Donation box opened', '12450', 'Cash', '', '']] },
-    devotees: { title: 'Members / devotees', cols: ['Name', 'Mobile', 'Email', 'Address', 'Type', 'Member No', 'PAN'],
-      sample: [['Ram Kumar Sharma', '9876543210', 'ram@example.com', 'H-12, Sector 109, Gurugram', 'Member', 'M-001', '']] },
+    devotees: { title: 'Members / devotees database', cols: ['Title', 'First Name', 'Last Name', 'Address Line 1', 'Address Line 2', 'City', 'State', 'Postal Code', 'PAN No.', 'Mobile Number', 'Email ID', 'Type', 'Member No'],
+      sample: [['Shri', 'Ram Kumar', 'Sharma', 'H-12, T-Block', 'Sector 109, New Palam Vihar', 'Gurugram', 'Haryana', '122017', 'ABCDE1234F', '9876543210', 'ram@example.com', 'Member', 'M-001'],
+        ['Smt.', 'Sita', 'Devi', '45, Phase-I', '', 'Gurugram', 'Haryana', '122017', '', '9811111111', '', 'Devotee', '']] },
     donations: { title: 'Old / manual-book receipts (history)', cols: ['Receipt No', 'Date', 'Name', 'Mobile', 'Email', 'Address', 'Amount', 'Mode', 'Cheque No', 'Purpose'],
       sample: [['BOOK-1023', '15-03-2026', 'Sita Devi', '9811111111', '', 'Sector 110, Gurugram', '1100', 'Cash', '', 'Donation']] },
   };
-  function importView(el) {
+  function importView(el, params = {}) {
     if (!can('import')) return denied(el);
     const batches = {};
     for (const t of db().transactions.filter(x => x.importBatch && x.status !== 'void')) (batches[t.importBatch] = batches[t.importBatch] || { kind: 'transactions', n: 0, at: t.createdAt, file: t.importFile }).n++;
@@ -496,6 +564,7 @@ const V = (() => {
       <div class="card"><h3>Previous uploads</h3><table><tr><th>Uploaded</th><th>Type</th><th>File</th><th class="num">Rows</th><th></th></tr>
         ${Object.entries(batches).sort((a, b) => b[1].at - a[1].at).map(([id, b]) => `<tr><td>${esc(U.fmtDT(b.at))}</td><td>${esc(b.kind)}</td><td>${esc(b.file || '')}</td><td class="num">${b.n}</td><td>${can('admin') ? `<button class="btn sm danger" data-undo="${id}" data-kind="${b.kind}">Undo upload</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="5" class="muted">None yet.</td></tr>'}</table></div>`;
     const help = () => { const t = TEMPLATES[$('#im-kind').value]; $('#im-help').innerHTML = `Columns expected (first row = headings): <b>${t.cols.join(', ')}</b>. Dates may be DD-MM-YYYY. ${$('#im-kind').value === 'transactions' ? 'Type = Income or Expense. Mode = Cash or Bank. Unknown categories are added automatically. Rows identical to existing entries are skipped as duplicates.' : $('#im-kind').value === 'devotees' ? 'Existing mobiles are updated with any non-empty values; new mobiles are added.' : 'Imported receipts keep their original book numbers and are marked “imported”.'}`; };
+    if (params.kind && TEMPLATES[params.kind]) $('#im-kind').value = params.kind;
     $('#im-kind').onchange = () => { help(); $('#im-preview').innerHTML = ''; $('#im-file').value = ''; }; help();
     $('#im-tpl').onclick = () => { const k = $('#im-kind').value, t = TEMPLATES[k]; U.download(`template_${k}.csv`, U.toCSV([t.cols, ...t.sample])); };
     $('#im-file').onchange = async (e) => {
@@ -520,7 +589,7 @@ const V = (() => {
   }
   function previewImport(kind, rows, fileName, done) {
     if (rows.length < 2) return toast('The file has no data rows.', 'bad');
-    const norm = (h) => String(h).toLowerCase().replace(/[^a-z]/g, '');
+    const norm = (h) => String(h).toLowerCase().replace(/[^a-z0-9]/g, '');
     const head = rows[0].map(norm);
     const col = (...names) => { for (const n of names) { const i = head.indexOf(norm(n)); if (i >= 0) return i; } return -1; };
     const s = S(), out = [];
@@ -542,8 +611,15 @@ const V = (() => {
         if (date && amount > 0 && db().transactions.some(t => t.status !== 'void' && t.date === date && t.type === type && t.amount === amount && t.description === desc && (t.reference || '') === rec.reference)) errs.push('duplicate – already exists');
         if (date && date > today()) errs.push('future date');
       } else if (kind === 'devotees') {
-        rec = { name: U.titleCase(g('Name')), mobile: U.cleanMobile(g('Mobile', 'Phone', 'Mobile No', 'Contact')), email: g('Email', 'Email Id'), address: g('Address'), type: g('Type') || 'Devotee', memberNo: g('Member No', 'Membership No'), pan: g('PAN').toUpperCase() };
-        if (!rec.name) errs.push('no name'); if (!U.isMobile(rec.mobile)) errs.push('bad mobile'); if (!U.isEmail(rec.email)) errs.push('bad email');
+        const raw = { title: g('Title', 'Salutation'), firstName: g('First Name', 'FirstName', 'First'), lastName: g('Last Name', 'LastName', 'Surname'), name: g('Name', 'Full Name', 'Devotee Name'),
+          addr1: g('Address Line 1', 'Address Line1', 'Address1', 'Address'), addr2: g('Address Line 2', 'Address Line2', 'Address2'), city: g('City', 'Town'), state: g('State'),
+          pin: g('Postal Code', 'Pin Code', 'Pincode', 'PIN', 'Zip', 'Postcode'), pan: g('PAN No.', 'PAN No', 'PAN', 'PAN Number'), email: g('Email ID', 'Email Id', 'Email', 'E-mail', 'Mail'),
+          type: g('Type', 'Category'), memberNo: g('Member No', 'Membership No') };
+        rec = { ...normPerson(raw), mobile: U.cleanMobile(g('Mobile Number', 'Mobile', 'Mobile No', 'Phone', 'Phone Number', 'Contact', 'Contact No')) };
+        rec.name = composeName(rec); rec.cityState = [rec.city, rec.state].filter(Boolean).join(', ');
+        if (!rec.firstName) errs.push('no first name');
+        if (rec.pin && !/^\d{6}$/.test(rec.pin)) errs.push('postal code not 6 digits');
+        if (rec.pan && !U.isPAN(rec.pan)) errs.push('bad PAN'); if (!U.isMobile(rec.mobile)) errs.push('bad mobile'); if (!U.isEmail(rec.email)) errs.push('bad email');
         if (out.some(o => o.rec.mobile === rec.mobile)) errs.push('mobile repeated in file');
         if (!errs.length && findDevotee(rec.mobile)) rec._update = true;
       } else {
@@ -557,12 +633,13 @@ const V = (() => {
       out.push({ line: idx + 2, rec, errs });
     });
     const ok = out.filter(o => !o.errs.length);
-    const keys = kind === 'transactions' ? ['date', 'type', 'category', 'description', 'amount', 'mode', 'reference'] : kind === 'devotees' ? ['name', 'mobile', 'email', 'type', 'memberNo'] : ['receiptNo', 'date', 'name', 'mobile', 'amount', 'mode', 'purpose'];
+    const keys = kind === 'transactions' ? ['date', 'type', 'category', 'description', 'amount', 'mode', 'reference'] : kind === 'devotees' ? ['name', 'mobile', 'cityState', 'pin', 'pan', 'email'] : ['receiptNo', 'date', 'name', 'mobile', 'amount', 'mode', 'purpose'];
     $('#im-preview').innerHTML = `<h3>Preview – ${ok.length} valid, ${out.length - ok.length} with problems</h3>
       ${kind === 'transactions' ? `<p>Income ${inr(sum(ok.filter(o => o.rec.type === 'income'), o => o.rec.amount))} · Expense ${inr(sum(ok.filter(o => o.rec.type === 'expense'), o => o.rec.amount))}</p>` : ''}
       <div class="table-wrap" style="max-height:45vh"><table><tr><th>Row</th>${keys.map(k => `<th>${esc(k)}</th>`).join('')}<th>Check</th></tr>
       ${out.slice(0, 500).map(o => `<tr><td>${o.line}</td>${keys.map(k => `<td>${esc(k === 'date' ? fmtDate(o.rec[k]) : o.rec[k])}</td>`).join('')}<td>${o.errs.length ? `<span class="badge bad">${esc(o.errs.join('; '))}</span>` : o.rec._update ? '<span class="badge info">update</span>' : '<span class="badge ok">OK</span>'}</td></tr>`).join('')}</table></div>
-      <div class="row" style="justify-content:flex-end;margin-top:10px"><span class="small muted">Rows with problems are skipped. Fix them in the file and upload again if needed.</span><button class="btn primary" id="im-go" ${ok.length ? '' : 'disabled'}>Import ${ok.length} row(s)</button></div>`;
+      <div class="row" style="justify-content:flex-end;margin-top:10px"><span class="small muted">Rows with problems are skipped.</span>${out.length - ok.length ? '<button class="btn" id="im-bad">⬇ Download rows with problems</button>' : ''}<button class="btn primary" id="im-go" ${ok.length ? '' : 'disabled'}>Import ${ok.length} row(s)</button></div>`;
+    $('#im-bad') && ($('#im-bad').onclick = () => U.download('rows_with_problems.csv', U.toCSV([[...rows[0], 'PROBLEM'], ...out.filter(o => o.errs.length).map(o => [...rows[o.line - 1], o.errs.join('; ')])])));
     $('#im-go').onclick = async () => {
       $('#im-go').disabled = true;
       const batch = U.uid(), now = Date.now(), who = Store.session.username;
@@ -571,7 +648,7 @@ const V = (() => {
           const list = rec.type === 'income' ? s.incomeCategories : s.expenseCategories; if (!list.includes(rec.category)) list.push(rec.category);
           db().transactions.push({ id: U.uid(), ...rec, source: 'import', importBatch: batch, importFile: fileName, status: 'active', createdBy: who, createdAt: now });
         }
-      } else if (kind === 'devotees') { for (const { rec } of ok) { delete rec._update; upsertDevotee(rec); } }
+      } else if (kind === 'devotees') { for (const { rec } of ok) { delete rec._update; delete rec.cityState; upsertDevotee(rec); } }
       else {
         for (const { rec } of ok) {
           let dv = null; if (rec.mobile) dv = upsertDevotee({ mobile: rec.mobile, name: rec.name, email: rec.email, address: rec.address }, { overwrite: false }).devotee;
@@ -741,5 +818,6 @@ const V = (() => {
   function denied(el) { el.innerHTML = '<div class="card"><h3>Not allowed</h3><p>Your role does not have access to this screen.</p></div>'; }
 
   return { dashboard, donate, receipts, devotees, accounts, importView, reports, settings, users, backup, audit, changePassword, denied,
+    readTable, normalizeDevotees, normPerson, composeName, composeAddress, personFields, fillPerson, ledger, balances, activeDonations, realizedDonations, accountOf, periodPicker, wirePeriod, reportTable, txnForm,
     findDevotee, upsertDevotee, bookingFinance, showReceipt, opts };
 })();

@@ -88,6 +88,7 @@ const Store = (() => {
         donationPurposes: ['Donation', 'General Donation', 'Construction Fund', 'Bhandara / Langar', 'Annadan', 'Gau Seva', 'Festival Seva', 'Puja / Venue Booking', 'Corpus Fund'],
         incomeCategories: ['Donation (Bulk/Offline)', 'Daan Patra (Donation Box)', 'Puja Booking', 'Venue Booking', 'Rent', 'Bank Interest', 'Prasad Sale', 'Other Income'],
         expenseCategories: ['Pujari Dakshina / Salary', 'Staff Salary', 'Electricity', 'Water', 'Puja Samagri', 'Flowers & Decoration', 'Prasad / Bhandara', 'Repairs & Maintenance', 'Construction', 'Festival Expenses', 'Printing & Stationery', 'Bank Charges', 'Audit & Legal', 'Security', 'Cleaning', 'Other Expense'],
+        expenseBudgets: {},
         modes: ['Cash', 'UPI', 'Cheque', 'Bank Transfer (NEFT/RTGS/IMPS)', 'Demand Draft', 'Card'],
       },
       users: [],
@@ -104,6 +105,7 @@ const Store = (() => {
       ],
       bookings: [],
       blocks: [],
+      statements: [],
       audit: [],
       lastBackupAt: null,
     };

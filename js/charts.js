@@ -6,7 +6,7 @@ const Charts = (() => {
   function niceMax(v) { if (v <= 0) return 1; const p = Math.pow(10, Math.floor(Math.log10(v))); const n = v / p; return (n <= 1 ? 1 : n <= 2 ? 2 : n <= 5 ? 5 : 10) * p; }
 
   /** Grouped vertical bars. series: [{name,color,values:[]}], labels: [] */
-  function groupedBars(el, labels, series, { height = 260 } = {}) {
+  function groupedBars(el, labels, series, { height = 260, tick = (l) => l } = {}) {
     const W = 760, H = height, L = 56, R = 10, T = 14, B = 28;
     const max = niceMax(Math.max(1, ...series.flatMap(s => s.values)));
     const pw = W - L - R, ph = H - T - B, gw = pw / labels.length;
@@ -25,7 +25,7 @@ const Charts = (() => {
         g += d ? `<path d="${d}" fill="${s.color}"/>` : '';
       });
       g += `<rect x="${L + gw * i}" y="${T}" width="${gw}" height="${ph}" fill="transparent" data-i="${i}" class="hit"/>`;
-      g += `<text x="${L + gw * i + gw / 2}" y="${H - 9}" text-anchor="middle" font-size="11" fill="#555">${esc(lab)}</text>`;
+      g += `<text x="${L + gw * i + gw / 2}" y="${H - 9}" text-anchor="middle" font-size="11" fill="#555">${esc(tick(lab))}</text>`;
     });
     g += `<line x1="${L}" x2="${W - R}" y1="${T + ph}" y2="${T + ph}" stroke="#999"/>`;
     el.innerHTML = `<div class="legend">${series.map(s => `<span><i style="background:${s.color}"></i>${esc(s.name)}</span>`).join('')}</div>
@@ -45,8 +45,8 @@ const Charts = (() => {
   }
 
   /** Horizontal bars (sorted) for categorical breakdowns. items: [{label,value}] */
-  function hbars(el, items, { color = 'var(--s1)', limit = 8 } = {}) {
-    items = items.filter(x => x.value > 0).sort((a, b) => b.value - a.value);
+  function hbars(el, items, { color = 'var(--s1)', limit = 8, sort = true } = {}) {
+    items = sort ? items.filter(x => x.value > 0).sort((a, b) => b.value - a.value) : items;
     if (items.length > limit) { const rest = items.slice(limit - 1); items = items.slice(0, limit - 1).concat([{ label: 'Other', value: rest.reduce((a, x) => a + x.value, 0) }]); }
     const max = Math.max(1, ...items.map(x => x.value)); const total = items.reduce((a, x) => a + x.value, 0) || 1;
     el.innerHTML = items.length ? items.map(x => `<div class="hbar" title="${esc(x.label)}: ${esc(inr(x.value))} (${(x.value * 100 / total).toFixed(1)}%)">
