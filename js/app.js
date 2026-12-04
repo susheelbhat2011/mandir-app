@@ -15,6 +15,8 @@ const App = (() => {
     accounts: V.accounts, import: V.importView, reports: V.reports, settings: V.settings, users: V.users, backup: V.backup, audit: V.audit,
   };
 
+  let navIdx = -1;
+  function goBack() { if (navIdx > 0) history.back(); else location.hash = '#/dashboard'; }
   function route() {
     if (!Store.session) return;
     const [path, qs] = (location.hash.replace(/^#\/?/, '') || 'dashboard').split('?');
@@ -23,6 +25,10 @@ const App = (() => {
     $$('#sidebar a').forEach(a => a.classList.toggle('active', a.dataset.route === name));
     $('#sidebar').classList.remove('open');
     U.closeModal();
+    // in-app history position, so "← Back" never leaves the app
+    if (!history.state || history.state.idx === undefined) history.replaceState({ idx: navIdx + 1 }, '');
+    navIdx = history.state.idx;
+    $('#backbar').classList.toggle('hidden', name === 'dashboard' && !qs);
     const el = $('#view');
     try { ROUTES[name](el, params); }
     catch (e) { console.error(e); el.innerHTML = `<div class="card"><h3>Something went wrong</h3><p class="error">${U.esc(e.message)}</p></div>`; }
@@ -245,6 +251,8 @@ const App = (() => {
     $('#nav-mysignin').onclick = (e) => { e.preventDefault(); $('#sidebar').classList.remove('open'); mySignIn(); };
     $('#nav-install').onclick = (e) => { e.preventDefault(); $('#sidebar').classList.remove('open'); install(); };
     window.addEventListener('hashchange', route);
+    $('#bk-back').onclick = goBack;
+    $('#bk-home').onclick = () => { location.hash = '#/dashboard'; };
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#modal').classList.contains('hidden')) { const c = $('.modal-close'); c && c.click(); } });
   }
 

@@ -84,7 +84,10 @@
     <a href="#/backup" data-route="backup">💾 Backup</a>
     <a href="#/audit" data-route="audit" data-perm="audit">🕵️ Audit Log</a>
   </nav>
-  <main id="view" class="view"></main>
+  <div class="view">
+    <div id="backbar" class="backbar hidden"><button class="btn sm" id="bk-back" title="Back to the previous screen">← Back</button><button class="btn sm ghost" id="bk-home" title="Dashboard">🏠 Home</button></div>
+    <main id="view"></main>
+  </div>
 </div>
 
 <div id="modal" class="modal hidden" role="dialog" aria-modal="true">
