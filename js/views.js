@@ -213,11 +213,13 @@ const V = (() => {
           <label>Reference shown in bank / Paytm (optional)<input name="bankNote" maxlength="60" placeholder="for reconciliation"></label>
         </div>
         <div class="amount-words" id="amount-words"></div>
-        <div class="grid g3 hidden" id="cheque-fields">
+        <div class="grid g4 hidden" id="cheque-fields">
           <label>Cheque / DD No. *<input name="chequeNo" id="f-chq" inputmode="numeric" maxlength="12"><span class="small" id="chq-hint"></span></label>
           <label>Cheque date *<input name="chequeDate" type="date"></label>
-          <label>Drawn on (Bank & Branch) *<input name="bankDrawn" maxlength="80" list="dl-banks" placeholder="choose the bank, then add the branch"></label>
-          <datalist id="dl-banks">${bankList().map(b => `<option value="${esc(b)}">`).join('')}</datalist>
+          <label>Drawn on – Bank *<select name="chqBank" id="f-bank"><option value="">— choose the bank —</option>${bankList().map(b => `<option value="${esc(b)}">${esc(b)}</option>`).join('')}<option value="__other">Other bank (type the name)…</option></select></label>
+          <label id="f-bank-otherl" class="hidden">Bank name *<input name="chqBankOther" maxlength="60"></label>
+          <label>Branch<input name="chqBranch" id="f-branch" maxlength="50" list="dl-branches" placeholder="e.g. Sector 14, Gurugram"></label>
+          <datalist id="dl-branches"></datalist>
         </div>
         <div class="grid g3 hidden" id="ref-fields">
           <label>UPI / UTR / Transaction ref. *<input name="upiRef" maxlength="40" value="${esc(params.ref || '')}"></label>
@@ -255,6 +257,13 @@ const V = (() => {
       $('#don-warn').innerHTML = w.length ? `<div class="warnbox">${w.join('<br>')}</div>` : '';
     };
     amt.oninput = words; mode.onchange = modeUI; modeUI(); words();
+    const bankSel = $('#f-bank');
+    bankSel.onchange = () => {
+      $('#f-bank-otherl').classList.toggle('hidden', bankSel.value !== '__other');
+      // branches used before with this bank
+      const b = bankSel.value.toLowerCase();
+      $('#dl-branches').innerHTML = [...new Set(db().donations.map(d => String(d.bankDrawn || '')).filter(v => v.toLowerCase().startsWith(b + ',')).map(v => v.slice(b.length + 1).trim()))].map(v => `<option value="${esc(v)}">`).join('');
+    };
     $('#f-chq').oninput = () => { const v = $('#f-chq').value.trim(), n = v.replace(/\D/g, '').length;
       $('#chq-hint').innerHTML = !v || /^\d{6}$/.test(v) ? '' : `<span class="badge warn">${n} digit${n === 1 ? '' : 's'}${/\D/.test(v) ? ' + letters/symbols' : ''}</span> cheque numbers are normally 6 digits – you can still save it as entered`; };
     const rem = $('#f-remarks'); let auto = remark0;
@@ -266,11 +275,12 @@ const V = (() => {
       auto = nx;
     });
     if (pre.mobile) lookup();
-    f.addEventListener('reset', () => setTimeout(() => { $('#lookup-status').innerHTML = ''; auto = remark0; modeUI(); words(); }, 0));
+    f.addEventListener('reset', () => setTimeout(() => { $('#lookup-status').innerHTML = ''; auto = remark0; bankSel.onchange(); modeUI(); words(); }, 0));
     f.addEventListener('submit', async (e) => {
       e.preventDefault();
       const btn = $('#don-save'); if (btn.disabled) return;
       const x = formData(f);
+      if (/cheque|check|draft|\bd\.?d\b/i.test(x.mode)) { const bk = x.chqBank === '__other' ? String(x.chqBankOther || '').trim() : x.chqBank; x.bankDrawn = bk ? bk + (String(x.chqBranch || '').trim() ? ', ' + x.chqBranch.trim() : '') : ''; }
       const err = validateDonation(x);
       if (err) return toast(err, 'bad');
       x.mobile = U.cleanMobile(x.mobile); x.amount = round2(x.amount); Object.assign(x, normPerson(x)); x.name = composeName(x); x.address = composeAddress(x);
@@ -305,7 +315,7 @@ const V = (() => {
     'Indian Overseas Bank', 'UCO Bank', 'Bank of Maharashtra', 'Punjab & Sind Bank', 'IDBI Bank', 'Yes Bank', 'IndusInd Bank', 'IDFC First Bank', 'Federal Bank', 'RBL Bank', 'South Indian Bank', 'Karur Vysya Bank', 'City Union Bank',
     'Bandhan Bank', 'AU Small Finance Bank', 'Standard Chartered Bank', 'HSBC', 'DBS Bank', 'Haryana State Co-operative Apex Bank', 'Sarva Haryana Gramin Bank', 'Delhi State Co-operative Bank', 'Post Office'];
   function bankList() {
-    const used = [...new Set(db().donations.map(d => String(d.bankDrawn || '').trim()).filter(Boolean))];
+    const used = [...new Set(db().donations.map(d => String(d.bankDrawn || '').split(',')[0].trim()).filter(Boolean))];
     return [...used, ...BANKS.filter(b => !used.some(u => u.toLowerCase() === b.toLowerCase()))];
   }
   function personFields(p = {}) {
@@ -347,7 +357,7 @@ const V = (() => {
       if (!x.chequeDate) return 'Enter the cheque date.';
       if (x.chequeDate < U.addDays(td, -90)) return 'Cheque is older than 3 months (stale) – cannot accept.';
       if (x.chequeDate > U.addDays(td, 90)) return 'Cheque date is too far in the future.';
-      if (!x.bankDrawn) return 'Enter the bank the cheque is drawn on.';
+      if (!x.bankDrawn) return 'Choose the bank the cheque / DD is drawn on.';
       const dupCh = db().donations.find(d => d.status !== 'void' && d.chequeNo === x.chequeNo && (d.bankDrawn || '').toLowerCase() === x.bankDrawn.toLowerCase());
       if (dupCh) return `Cheque ${x.chequeNo} of ${x.bankDrawn} is already recorded on receipt ${dupCh.receiptNo}.`;
     }
