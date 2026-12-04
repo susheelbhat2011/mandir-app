@@ -1,0 +1,15 @@
+{
+  "name": "Shree Gauri Shankar Mandir Trust",
+  "short_name": "Mandir Trust",
+  "description": "Donations, receipts, accounts and bookings",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#fff3e6",
+  "theme_color": "#c8102e",
+  "icons": [
+    { "src": "assets/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
+    { "src": "assets/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}

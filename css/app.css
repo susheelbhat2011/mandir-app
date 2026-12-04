@@ -180,3 +180,12 @@ tr.void td{color:#999;text-decoration:line-through}
   .receipt:last-child{page-break-after:auto;break-after:auto}
   #print-area.report{font-size:10pt}
 }
+
+/* phones: two KPI cards per row */
+@media (max-width:600px){
+  .kpis{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  .kpi{padding:10px}
+  .kpi .value{font-size:18px}
+  .kpi .label{font-size:10.5px}
+  .toolbar input,.toolbar select{min-width:0;flex:1 1 45%}
+}
