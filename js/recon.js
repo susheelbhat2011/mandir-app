@@ -69,8 +69,8 @@ const Recon = (() => {
     if (side === 'credit') {
       for (const d of db().donations) {
         if (d.status === 'void' || d.chequeStatus === 'bounced' || d.recon || !isBankDon(d)) continue;
-        if (source === 'paytm' && /cheque|draft/i.test(d.mode)) continue;
-        out.push({ kind: 'donation', id: d.id, date: d.date, amount: d.amount, refs: [d.upiRef, d.bankNote, d.chequeNo].filter(Boolean), cheque: /cheque|draft/i.test(d.mode), label: `Receipt ${d.receiptNo} · ${d.name} · ${d.mode}`, name: d.name });
+        if (source === 'paytm' && /cheque|check|draft|\bd\.?d\b/i.test(d.mode)) continue;
+        out.push({ kind: 'donation', id: d.id, date: d.date, amount: d.amount, refs: [d.upiRef, d.bankNote, d.chequeNo].filter(Boolean), cheque: /cheque|check|draft|\bd\.?d\b/i.test(d.mode), label: `Receipt ${d.receiptNo} · ${d.name} · ${d.mode}`, name: d.name });
       }
     }
     if (source === 'bank') {

@@ -242,7 +242,7 @@ const V = (() => {
     mob.addEventListener('blur', lookup);
     const words = () => { $('#amount-words').textContent = U.amountInWords(amt.value); checkWarn(); };
     const modeUI = () => {
-      const m = mode.value; $('#cheque-fields').classList.toggle('hidden', !/cheque|draft/i.test(m));
+      const m = mode.value; $('#cheque-fields').classList.toggle('hidden', !/cheque|check|draft|\bd\.?d\b/i.test(m));
       $('#ref-fields').classList.toggle('hidden', !/upi|transfer|neft|card/i.test(m)); checkWarn();
     };
     const checkWarn = () => {
@@ -281,9 +281,9 @@ const V = (() => {
         let d = {
           id: U.uid(), receiptNo: Store.nextNo('R', x.date), fy: fy(x.date), date: x.date, devoteeId: devotee.id,
           mobile: x.mobile, name: devotee.name, address: devotee.address, city: devotee.city, state: devotee.state, pin: devotee.pin, email: x.email || '', pan: x.pan || '', waMobile: devotee.waMobile || '', bankNote: x.bankNote || '', amount: x.amount, amountWords: U.amountInWords(x.amount),
-          mode: x.mode, chequeNo: /cheque|draft/i.test(x.mode) ? x.chequeNo : '', chequeDate: /cheque|draft/i.test(x.mode) ? x.chequeDate : '',
-          bankDrawn: /cheque|draft/i.test(x.mode) ? x.bankDrawn : '', upiRef: /upi|transfer|neft|card/i.test(x.mode) ? x.upiRef : '',
-          purpose: x.purpose, remarks: (x.remarks || '').trim(), status: 'active', chequeStatus: /cheque|draft/i.test(x.mode) ? 'pending' : null,
+          mode: x.mode, chequeNo: /cheque|check|draft|\bd\.?d\b/i.test(x.mode) ? x.chequeNo : '', chequeDate: /cheque|check|draft|\bd\.?d\b/i.test(x.mode) ? x.chequeDate : '',
+          bankDrawn: /cheque|check|draft|\bd\.?d\b/i.test(x.mode) ? x.bankDrawn : '', upiRef: /upi|transfer|neft|card/i.test(x.mode) ? x.upiRef : '',
+          purpose: x.purpose, remarks: (x.remarks || '').trim(), status: 'active', chequeStatus: /cheque|check|draft|\bd\.?d\b/i.test(x.mode) ? 'pending' : null,
           bookingId: booking ? booking.id : null, createdBy: Store.session.username, createdByName: Store.session.name, createdAt: Date.now(), printCount: 0,
         };
         db().donations.push(d);
@@ -330,7 +330,7 @@ const V = (() => {
     if (!(a > 0) || !isFinite(a)) return 'Enter a valid amount.';
     if (a > 100000000) return 'Amount is too large.';
     if (/^cash$/i.test(x.mode) && a >= 200000) return 'Cash of ₹2,00,000 or more cannot be accepted (Sec. 269ST).';
-    if (/cheque|draft/i.test(x.mode)) {
+    if (/cheque|check|draft|\bd\.?d\b/i.test(x.mode)) {
       if (!/^\d{6}$/.test(x.chequeNo || '')) return 'Cheque/DD number must be 6 digits.';
       if (!x.chequeDate) return 'Enter the cheque date.';
       if (x.chequeDate < U.addDays(td, -90)) return 'Cheque is older than 3 months (stale) – cannot accept.';

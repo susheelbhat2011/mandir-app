@@ -25,16 +25,18 @@ const Receipt = (() => {
     return r.toLowerCase().startsWith(p.toLowerCase()) ? r : p + ' – ' + r;
   }
 
-  /** the whole "on account of" text is printed: the longer it is, the smaller the writing, so it fits the space above the amount box */
-  const fitClass = (t) => { const n = String(t).length; return n <= 70 ? '' : n <= 130 ? 'fs1' : n <= 190 ? 'fs2' : 'fs3'; };
+  /** every field is printed in full – never cut off with “…”: the longer the text compared with the space
+   *  on the receipt line (cap = characters that fit at normal size), the smaller the writing; very long text
+   *  goes on to a second line */
+  const fitClass = (t, cap = 70) => { const n = String(t || '').length, r = n / cap; return r <= 1 ? '' : r <= 1.15 ? 'fs1' : r <= 1.35 ? 'fs2' : 'fs3'; };
+  const fi = (t, cap, style = '') => `<span class="fill-in wrap ${fitClass(t, cap)}"${style ? ` style="${style}"` : ''}>${esc(t || '')}</span>`;
 
   function html(d, { duplicate = false } = {}) {
     const tx = tax(d);
     const s = Store.db.settings;
     const logo = s.logo || 'assets/logo.png', qrPay = s.qrPay || 'assets/qr-payment.png', qrVisit = s.qrVisit || 'assets/qr-visit.png';
-    const isCheque = /cheque|draft/i.test(d.mode);
-    const instr = isCheque ? `${esc(d.mode)} No. ${esc(d.chequeNo || '')}`
-      : (d.upiRef ? `${esc(d.mode)} (Ref: ${esc(d.upiRef)})` : esc(d.mode));
+    const isCheque = /cheque|check|draft|\bd\.?d\b/i.test(d.mode);
+    const instrText = d.upiRef ? `${d.mode} (Ref: ${d.upiRef})` : d.mode;
     const stamp = d.status === 'void' ? `<div class="stamp void">CANCELLED</div>`
       : d.chequeStatus === 'bounced' ? `<div class="stamp void">DISHONOURED</div>`
       : duplicate ? `<div class="stamp dup">DUPLICATE</div>` : '';
@@ -56,13 +58,14 @@ const Receipt = (() => {
         <div class="rt">RECEIPT</div>
         <div class="line" style="margin:0">Date: <span class="fill-in">${esc(fmtDate(d.date))}</span></div>
       </div>
-      <div class="line">Received with thanks from Mr./Ms. <span class="fill-in">${esc(d.name)}</span></div>
-      <div class="line">Address <span class="fill-in">${esc(d.address || '')}</span> Mob.: <span class="fill-in" style="flex:0 0 38mm">${esc(d.mobile || '')}</span></div>
-      <div class="line">the sum of Rupees (in words) <span class="fill-in">${esc(d.amountWords || amountInWords(d.amount))}</span></div>
-      <div class="line">by Cash/UPI/Cheque No. <span class="fill-in">${instr}</span>
-        dated <span class="fill-in" style="flex:0 0 26mm">${isCheque ? esc(fmtDate(d.chequeDate)) : ''}</span>
-        drawn on <span class="fill-in">${isCheque ? esc(d.bankDrawn || '') : ''}</span></div>
-      <div class="line">on account of <span class="fill-in wrap ${fitClass(onAccount(d))}">${esc(onAccount(d))}</span></div>
+      <div class="line">Received with thanks from Mr./Ms. ${fi(d.name, 48)}</div>
+      <div class="line">Address ${fi(d.address, 42)} Mob.: <span class="fill-in" style="flex:0 0 38mm">${esc(d.mobile || '')}</span></div>
+      <div class="line">the sum of Rupees (in words) ${fi(d.amountWords || amountInWords(d.amount), 50)}</div>
+      ${isCheque ? `<div class="line">by ${esc(/draft|\bd\.?d\b/i.test(d.mode) ? 'Demand Draft' : 'Cheque')} No. ${fi(d.chequeNo, 10, 'flex:0 0 30mm')}
+        dated ${fi(fmtDate(d.chequeDate), 10, 'flex:0 0 30mm')}
+        drawn on ${fi(d.bankDrawn, 26)}</div>`
+      : `<div class="line">by Cash/UPI/Cheque No. ${fi(instrText, 52)}</div>`}
+      <div class="line">on account of ${fi(onAccount(d), 70)}</div>
       <div class="r-foot">
         <div>
           <div class="amt-box"><div class="rs">₹</div><div class="val">${esc(Number(d.amount).toLocaleString('en-IN', { minimumFractionDigits: 2 }))}</div></div>
@@ -89,7 +92,7 @@ const Receipt = (() => {
 
   function shareText(d) {
     const s = Store.db.settings;
-    return `🙏 ${s.trustName}\nReceipt No: ${d.receiptNo}\nDate: ${fmtDate(d.date)}\nReceived with thanks from ${d.name} the sum of ${inr(d.amount)} (${d.amountWords}) by ${d.mode}${d.chequeNo ? ' No. ' + d.chequeNo : ''} on account of ${onAccount(d)}.\n${tax(d).g80 ? tax(d).g80 + '\n' : ''}${/cheque|draft/i.test(d.mode) ? s.note2 + '\n' : ''}Thank you for your generous support.`;
+    return `🙏 ${s.trustName}\nReceipt No: ${d.receiptNo}\nDate: ${fmtDate(d.date)}\nReceived with thanks from ${d.name} the sum of ${inr(d.amount)} (${d.amountWords}) by ${d.mode}${d.chequeNo ? ' No. ' + d.chequeNo : ''} on account of ${onAccount(d)}.\n${tax(d).g80 ? tax(d).g80 + '\n' : ''}${/cheque|check|draft|\bd\.?d\b/i.test(d.mode) ? s.note2 + '\n' : ''}Thank you for your generous support.`;
   }
   // ---- receipt as an image (PNG) for WhatsApp / email ----
   let h2c = null;
