@@ -42,6 +42,22 @@ A web app that runs from **GitHub Pages**: no server and no monthly cost. Open i
 
 ## ☁️ Cloud sync – all devices share the same data
 
+### Option 1 (recommended): GitHub
+
+The data is kept, **encrypted**, in a separate **private** GitHub repository. Every computer and phone signs in to the same data, and changes appear on the other devices within about 20 seconds.
+
+1. Create a **private** repository at <https://github.com/new>, for example `mandir-data`. Never use the public app repository for data.
+2. Create a fine-grained token at <https://github.com/settings/personal-access-tokens/new>: set the longest expiry; under **Repository access** choose **Only select repositories → mandir-data**; under **Repository permissions** set **Contents: Read and write**. Copy the token (`github_pat_…`).
+3. In the app, open **☁️ Cloud Sync**, paste `owner/mandir-data` and the token, and click **Connect GitHub**. Do this on the device with the complete, latest data. The app shows a **device link code**.
+4. On every other device, open the app, choose **"Connect this device to the trust's cloud"** on the sign-in screen, paste the link code, and sign in with that person's own user ID and password.
+
+- GitHub stores only encrypted files (`vault/…`); donor names and amounts cannot be read there. The app refuses a public repository.
+- Only the parts that changed are uploaded, and every save is a Git commit, so the repository history is a full version history.
+- Two devices saving at the same moment never overwrite each other: the second one merges and saves again. Receipt and booking numbers are checked against GitHub before they are issued.
+- When the token expires: make a new token, then on **Cloud Sync → 🔑 Update token / link code** paste it (administrator) and share the new link code; other devices paste the new code in the same place. Their data is kept.
+
+### Option 2: Supabase
+
 The app can keep one **encrypted** copy of the data in a free Supabase database, so every computer and phone of the trust works on the same receipts, devotees, accounts and bookings.
 
 **One-time setup (administrator, about 10 minutes)**

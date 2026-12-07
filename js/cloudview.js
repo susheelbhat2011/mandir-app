@@ -11,8 +11,19 @@ const CloudView = (() => {
     if (!st.enabled) {
       el.innerHTML = `<h2>☁️ Cloud Sync</h2>
         <div class="card"><p><b>Not connected.</b> The data is only on this device. Connect a free cloud database so that every computer and phone of the trust works on the <b>same data</b>: receipts, devotees, accounts and bookings appear on all devices within seconds.</p>
-        <p class="small">The cloud keeps only an <b>encrypted</b> copy. Supabase (or anyone else) cannot read donors, amounts or accounts – the key is unlocked only by your users' passwords on your own devices. Each device also keeps working on its own copy, so a short internet cut does not stop work.</p></div>
-        ${admin ? `<div class="card"><h3>One-time setup (about 10 minutes)</h3><ol class="steps">
+        <p class="small">The cloud keeps only an <b>encrypted</b> copy. GitHub, Supabase or anyone else cannot read donors, amounts or accounts – the key is unlocked only by your users' passwords on your own devices. Each device also keeps working on its own copy, so a short internet cut does not stop work.</p></div>
+        ${admin ? `<div class="card"><h3>Option 1 (recommended): GitHub – one-time setup, about 5 minutes</h3>
+          <p class="small">The data is kept in a <b>separate, private</b> GitHub repository (never in the public app repository). Every save is a Git commit, so GitHub also keeps the full history of the data.</p>
+          <ol class="steps">
+          <li>Open <a href="https://github.com/new" target="_blank" rel="noopener">github.com/new</a> → Repository name: <code>mandir-data</code> → choose <b>Private</b> → <b>Create repository</b>.</li>
+          <li>Open <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">GitHub → Settings → Developer settings → Fine-grained tokens → Generate new token</a>:
+            Token name <code>Mandir app</code> · Expiration: the longest offered · Repository access: <b>Only select repositories → mandir-data</b> · Permissions → Repository permissions → <b>Contents: Read and write</b> → <b>Generate token</b> → copy it (starts with <code>github_pat_</code>).</li>
+          <li>Paste below and click <b>Connect</b>. This device's data is uploaded (encrypted) and you get a <b>device link code</b> for the other computers and phones.</li></ol>
+          <form id="gh-form" autocomplete="off"><div class="grid g2"><label>Private repository (owner/name)<input name="r" placeholder="susheelbhat2011/mandir-data" required></label>
+          <label>Fine-grained access token<input name="t" type="password" placeholder="github_pat_…" required></label></div>
+          <div class="row" style="justify-content:flex-end"><button class="btn primary">🐙 Connect GitHub &amp; upload this device's data</button></div></form>
+          <p class="small muted">Connect from the device that has the <b>complete, latest data</b> (usually the main counter computer). When the token expires, make a new one and use <b>Update token</b> on this screen.</p></div>
+        <details class="card"><summary><b>Option 2: Supabase</b> (free cloud database)</summary><ol class="steps">
           <li>Open <a href="https://supabase.com/dashboard" target="_blank" rel="noopener">supabase.com</a> → <b>Sign up</b> (free; Google / GitHub / email).</li>
           <li><b>New project</b> → Name: <code>mandir-trust</code> · Region: <b>South Asia (Mumbai)</b> · set a database password and keep it safe → <b>Create new project</b> (wait ~2 minutes).</li>
           <li>Left menu <b>SQL Editor</b> → <b>New query</b> → <button class="btn sm" id="cl-copysql">📋 Copy setup script</button> → paste → <b>Run</b>. It should say <i>Success. No rows returned</i>.</li>
@@ -21,11 +32,16 @@ const CloudView = (() => {
           <form id="cl-form" autocomplete="off"><div class="grid g2"><label>Project URL<input name="u" placeholder="https://abcdefghijkl.supabase.co" required></label>
           <label>anon / publishable key<input name="k" placeholder="sb_publishable_… or eyJhbGciOi…" required></label></div>
           <div class="row" style="justify-content:flex-end"><button class="btn primary">☁️ Connect &amp; upload this device's data</button></div></form>
-          <p class="small muted">Connect from the device that has the <b>complete, latest data</b> (usually the main counter computer). Other devices then join with the link code – their own local data is replaced by the cloud copy.</p></div>`
+          <p class="small muted">Connect from the device that has the <b>complete, latest data</b> (usually the main counter computer). Other devices then join with the link code – their own local data is replaced by the cloud copy.</p></details>`
         : '<div class="card"><p>Ask the administrator to connect the cloud. Then, on this device, sign out and use <b>“Connect this device to the trust\'s cloud”</b> on the sign-in screen with the link code.</p></div>'}`;
       $('#cl-copysql') && ($('#cl-copysql').onclick = async () => {
         try { const t = await (await fetch('supabase/setup.sql', { cache: 'no-store' })).text(); await navigator.clipboard.writeText(t); toast('Setup script copied – paste it in the Supabase SQL editor', 'ok'); }
         catch (e) { window.open('supabase/setup.sql', '_blank'); }
+      });
+      $('#gh-form') && ($('#gh-form').onsubmit = async (e) => {
+        e.preventDefault(); const x = U.formData(e.target); const b = e.target.querySelector('button'); b.disabled = true; b.textContent = 'Uploading to GitHub…';
+        try { await C().connectGitHub(x.r, x.t); App.startPolling(); toast('Connected – the data is now in GitHub', 'ok'); view(el); showCode(); }
+        catch (er) { toast(er.message, 'bad'); b.disabled = false; b.textContent = '🐙 Connect GitHub & upload this device\'s data'; }
       });
       $('#cl-form') && ($('#cl-form').onsubmit = async (e) => {
         e.preventDefault(); const x = U.formData(e.target); const b = e.target.querySelector('button'); b.disabled = true; b.textContent = 'Connecting…';
@@ -40,8 +56,8 @@ const CloudView = (() => {
         <div class="kpi ${st.state === 'ok' ? 'good' : st.state === 'syncing' ? '' : 'alert'}"><div class="label">Status</div><div class="value">${st.state === 'ok' ? '✔ In sync' : st.state === 'syncing' ? '⟳ Syncing…' : '⚠ Offline'}</div><div class="sub">${esc(st.error || 'All devices share the same data')}</div></div>
         <div class="kpi"><div class="label">Last synced</div><div class="value" style="font-size:20px">${esc(ago(st.at))}</div><div class="sub">checks every 20 seconds while the app is open</div></div>
         <div class="kpi ${st.pending ? 'alert' : 'good'}"><div class="label">Changes waiting to upload</div><div class="value">${st.pending}</div><div class="sub">${st.pending ? 'will upload when the internet is back' : 'nothing pending'}</div></div>
-        <div class="kpi"><div class="label">Cloud version</div><div class="value">${st.rev}</div><div class="sub small">${esc(st.url.replace(/^https:\/\//, ''))}</div></div></div>
-      <div class="card"><button class="btn primary" id="cl-sync">⟳ Sync now</button>
+        <div class="kpi"><div class="label">Cloud version</div><div class="value">${st.rev}</div><div class="sub small">${st.kind === 'github' ? '🐙 ' : ''}${esc(st.url.replace(/^https:\/\//, ''))}</div></div></div>
+      <div class="card"><button class="btn primary" id="cl-sync">⟳ Sync now</button> <button class="btn" id="cl-relink">🔑 Update token / link code</button>
         ${st.renumbered.length ? `<div class="warnbox" style="margin-top:10px">Numbers changed because two devices issued the same number at the same moment: ${st.renumbered.map(r => esc(r.from + ' → ' + r.to)).join(', ')}</div>` : ''}</div>
       ${admin ? `<div class="card"><h3>📲 Add another device</h3>
         <p>On the other computer / phone open the app → on the sign-in screen tap <b>“Connect this device to the trust's cloud”</b> → paste the <b>device link code</b> → then sign in with that person's own user ID and password.</p>
@@ -53,6 +69,20 @@ const CloudView = (() => {
         : '<p class="small muted">Only the administrator can add devices or change cloud settings.</p>'}`;
     $('#cl-sync').onclick = async () => { try { const r = await C().sync({ force: true }); toast(r.applied || r.pushed ? 'Synced' : 'Already up to date', 'ok'); } catch (e) { toast(e.message, 'bad'); } App.route(); };
     $('#cl-code') && ($('#cl-code').onclick = showCode);
+    $('#cl-relink').onclick = () => {
+      const m = U.modal(`<h3>🔑 Update token / link code</h3>
+        ${admin && st.kind === 'github' ? `<p class="small"><b>Administrator:</b> paste a <b>new GitHub token</b> (same repository) – this device switches to it, and the new device link code is shown for the other devices.</p>
+          <form id="rl-tok"><label>New fine-grained token<input name="t" type="password" placeholder="github_pat_…" required></label><div class="row" style="justify-content:flex-end"><button class="btn primary">Use new token</button></div></form><hr>` : ''}
+        <p class="small">Or paste the <b>new device link code</b> from the administrator. This device keeps its data and continues syncing.</p>
+        <form id="rl-form"><label>Device link code<textarea name="code" rows="4" required style="font-family:monospace;font-size:12px"></textarea></label>
+        <div class="row" style="justify-content:flex-end"><button class="btn primary">Update</button></div></form>`);
+      const tf = $('#rl-tok'); if (tf) tf.onsubmit = async (e) => {
+        e.preventDefault(); const t = e.target.t.value.trim();
+        try { const cur = C().parseCode(C().linkCode()); await C().relink(Store.cloud.makeCode({ ...cur, t })); await Store.commit('CLOUD_TOKEN', 'GitHub token replaced'); m.close(); toast('New token in use', 'ok'); view(el); showCode(); }
+        catch (er) { toast(er.message, 'bad'); }
+      };
+      $('#rl-form').onsubmit = async (e) => { e.preventDefault(); try { await C().relink(e.target.code.value); m.close(); toast('Updated – syncing again', 'ok'); view(el); } catch (er) { toast(er.message, 'bad'); } };
+    };
     $('#cl-off') && ($('#cl-off').onchange = async (e) => { s.cloudAllowOffline = e.target.checked; await Store.commit('CLOUD_OFFLINE_RECEIPTS', e.target.checked ? 'allowed' : 'blocked'); toast('Saved', 'ok'); });
     $('#cl-disc') && ($('#cl-disc').onclick = async () => { if (!(await ask('Disconnect', 'Stop syncing on this device? Its data stays here; other devices keep syncing.', { danger: true, okText: 'Disconnect' }))) return; await C().disconnect(); toast('This device is no longer synced', 'ok'); view(el); });
   }

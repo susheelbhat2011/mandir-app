@@ -159,7 +159,12 @@ const Store = (() => {
   async function finishLogin(a, raw, how) {
     await setKey(raw);
     const rec = await get('data');
-    try { state.db = await decryptData(rec); } catch (e) { logout(true); throw new Error('Could not open the data with this sign-in. Please use your password.'); }
+    try {
+      if (rec && rec.gh) { // first sign-in after joining a GitHub store: open the downloaded files
+        const cache = await get('gh-cache'); state.db = await GHVault.decode(cache, decryptData);
+        await put('gh-cache', cache); await put('cloud-base', await encryptData(state.db));
+      } else state.db = await decryptData(rec);
+    } catch (e) { logout(true); throw new Error('Could not open the data with this sign-in. Please use your password.'); }
     rev = rec.rev || 0;
     migrate(state.db);
     if (cloud) { try { await cloudSync({ force: true, timeout: 12000 }); } catch (e) { cloudStatus('offline', e.message); } }
@@ -412,13 +417,19 @@ const Store = (() => {
     }
     return body;
   }
+  /** GitHub store: latest copy (only changed files are downloaded; kept encrypted in 'gh-cache') */
+  async function ghGet(timeout = 20000) {
+    const r = await GHVault.pull(cloud, await get('gh-cache'), { timeout });
+    await put('gh-cache', r.cache); return r;
+  }
   async function cloudRefreshAuth() {
+    if (cloud.g) { const g = await ghGet(10000); if (g.rev !== cloud.rev && g.auth) { auth = Merge.mergeAuth(auth, g.auth); await put('auth', auth); } cloudStatus('ok'); return; }
     const r = await rpc('sgsmt_vault_get', { p_id: cloud.v, p_token: cloud.t, p_since: 0 }, 10000);
     prefetched = r;
     if (r.rev !== cloud.rev) { auth = Merge.mergeAuth(auth, r.auth); await put('auth', auth); }
     cloudStatus('ok');
   }
-  function scheduleSync(ms = 1500) { clearTimeout(cloudTimer); cloudTimer = setTimeout(() => { cloudSync({ background: true }).catch(e => cloudStatus('offline', e.message)); }, ms); }
+  function scheduleSync(ms = 1500) { if (cloud && cloud.g) ms = Math.max(ms, 8000); clearTimeout(cloudTimer); cloudTimer = setTimeout(() => { cloudSync({ background: true }).catch(e => cloudStatus('offline', e.message)); }, ms); }
 
   function saveLocal() { // queued behind normal saves so the two never overlap
     const snapshot = JSON.parse(JSON.stringify(state.db)), key = dataKey;
@@ -441,12 +452,18 @@ const Store = (() => {
       const out = { applied: false, pushed: false, renumbered: [] };
       cloudStatus('syncing');
       for (let attempt = 0; attempt < 4; attempt++) {
-        let r = prefetched && prefetched.rev !== undefined && prefetched.data ? prefetched : null; prefetched = null;
-        const fresh = await rpc('sgsmt_vault_get', { p_id: cloud.v, p_token: cloud.t, p_since: r ? r.rev : cloud.rev }, opts.timeout || 20000);
-        if (!r || fresh.rev !== r.rev) r = fresh;
+        let r;
+        if (cloud.g) r = await ghGet(opts.timeout || 20000);
+        else {
+          r = prefetched && prefetched.rev !== undefined && prefetched.data ? prefetched : null; prefetched = null;
+          const fresh = await rpc('sgsmt_vault_get', { p_id: cloud.v, p_token: cloud.t, p_since: r ? r.rev : cloud.rev }, opts.timeout || 20000);
+          if (!r || fresh.rev !== r.rev) r = fresh;
+        }
         if (r.rev !== cloud.rev) {
           if (!opts.force && opts.canApply && !opts.canApply()) { cloudStatus('ok'); return { ...out, deferred: true }; }
-          const remoteDB = await decryptData(r.data);
+          let remoteDB;
+          if (cloud.g) { remoteDB = await GHVault.decode(r.cache, decryptData); await put('gh-cache', r.cache); r.data = await encryptData(remoteDB); }
+          else remoteDB = await decryptData(r.data);
           const baseRec = await get('cloud-base'); const base = baseRec ? await decryptData(baseRec) : null;
           const dirty = (cloud.seq || 0) > (cloud.pushed || 0);
           if (!dirty) state.db = remoteDB;
@@ -459,7 +476,17 @@ const Store = (() => {
           out.applied = true;
         }
         if ((cloud.seq || 0) <= (cloud.pushed || 0)) break;
-        const seqAt = cloud.seq, rec = await encryptData(state.db);
+        const seqAt = cloud.seq;
+        if (cloud.g) {
+          const snap = JSON.parse(JSON.stringify(state.db)), last = snap.audit[snap.audit.length - 1];
+          const res = await GHVault.push(cloud, r.cache, snap, auth, { by: session ? session.username : '', note: last ? last.action + (last.details ? ' – ' + String(last.details).slice(0, 80) : '') : '', encrypt: encryptData });
+          if (res.conflict) continue;
+          await put('gh-cache', res.cache); cloud.rev = res.rev; cloud.pushed = seqAt; await put('cloud-base', await encryptData(snap)); await put('cloud', cloud);
+          out.pushed = true;
+          if ((cloud.seq || 0) <= (cloud.pushed || 0)) break;
+          continue;
+        }
+        const rec = await encryptData(state.db);
         const res = await rpc('sgsmt_vault_put', { p_id: cloud.v, p_token: cloud.t, p_expected: cloud.rev, p_auth: auth, p_data: rec, p_by: session ? session.username : '' }, 60000);
         if (res.conflict) continue; // someone else saved in between – pull, merge and try again
         cloud.rev = res.rev; cloud.pushed = seqAt; await put('cloud-base', rec); await put('cloud', cloud);
@@ -481,7 +508,7 @@ const Store = (() => {
   const CODE = 'SGSMT1.';
   const cloudApi = {
     get enabled() { return !!cloud; },
-    get status() { return { ...cloudState, enabled: !!cloud, pending: cloud ? Math.max(0, (cloud.seq || 0) - (cloud.pushed || 0)) : 0, rev: cloud ? cloud.rev : 0, url: cloud ? cloud.u : '' }; },
+    get status() { return { ...cloudState, enabled: !!cloud, kind: cloud ? (cloud.g ? 'github' : 'supabase') : '', pending: cloud ? Math.max(0, (cloud.seq || 0) - (cloud.pushed || 0)) : 0, rev: cloud ? (cloud.g ? String(cloud.rev || '').slice(0, 7) : cloud.rev) : 0, url: cloud ? (cloud.g ? 'github.com/' + cloud.r : cloud.u) : '' }; },
     onChange(f) { listeners.add(f); return () => listeners.delete(f); },
     sync: cloudSync,
     /** before issuing a receipt / booking number: get the latest numbers from the cloud */
@@ -510,16 +537,49 @@ const Store = (() => {
       cloudStatus('ok', '');
       return cloudApi.linkCode();
     },
-    linkCode() { return cloud ? CODE + b64u(enc.encode(JSON.stringify({ u: cloud.u, k: cloud.k, v: cloud.v, t: cloud.t }))) : ''; },
+    /** first device: use a private GitHub repository as the central store */
+    async connectGitHub(r, t) {
+      if (!session || session.role !== 'admin') throw new Error('Only an administrator can connect the cloud.');
+      r = String(r || '').trim().replace(/^https?:\/\/github\.com\//i, '').replace(/\.git$/i, '').replace(/\/+$/, ''); t = String(t || '').trim();
+      const c = { g: 1, r, t, b: 'main' };
+      const snap = JSON.parse(JSON.stringify(state.db));
+      const res = await GHVault.create(c, snap, auth, { by: session.username, encrypt: encryptData });
+      cloud = { ...c, rev: res.rev, seq: 0, pushed: 0, since: Date.now() };
+      await put('gh-cache', res.cache); await put('cloud-base', await encryptData(snap)); await put('cloud', cloud);
+      await commit('CLOUD_CONNECT', 'GitHub ' + r);
+      cloudStatus('ok', '');
+      return cloudApi.linkCode();
+    },
+    makeCode(o) { return CODE + b64u(enc.encode(JSON.stringify(o))); },
+    linkCode() { return !cloud ? '' : cloudApi.makeCode(cloud.g ? { g: 1, r: cloud.r, t: cloud.t, b: cloud.b } : { u: cloud.u, k: cloud.k, v: cloud.v, t: cloud.t }); },
+    /** new access token / link code for the same store, keeping this device's data */
+    async relink(code) {
+      const c = cloudApi.parseCode(code);
+      if (!cloud) throw new Error('This device is not connected yet – use “Connect this device to the trust\'s cloud” on the sign-in screen.');
+      if (cloud.g ? c.r !== cloud.r : c.v !== cloud.v) throw new Error('This link code is for a different data store than the one this device uses.');
+      Object.assign(cloud, c); await put('cloud', cloud);
+      await cloudSync({ force: true, timeout: 15000 });
+    },
     parseCode(code) {
       code = String(code || '').replace(/\s+/g, '');
       if (!code.startsWith(CODE)) throw new Error('This is not a Mandir Trust link code (it starts with SGSMT1.).');
-      try { const s = code.slice(CODE.length).replace(/-/g, '+').replace(/_/g, '/'); const o = JSON.parse(dec.decode(unb64(s + '==='.slice((s.length + 3) % 4)))); if (o.u && o.k && o.v && o.t) return o; } catch (e) { /* fallthrough */ }
+      try { const s = code.slice(CODE.length).replace(/-/g, '+').replace(/_/g, '/'); const o = JSON.parse(dec.decode(unb64(s + '==='.slice((s.length + 3) % 4)))); if ((o.u && o.k && o.v && o.t) || (o.g && o.r && o.t && o.b)) return o; } catch (e) { /* fallthrough */ }
       throw new Error('The link code is incomplete – copy the whole code again.');
     },
     /** new device (before sign-in): download the trust's data from the cloud. Replaces local data. */
     async join(code) {
       const c = cloudApi.parseCode(code);
+      if (c.g) { // GitHub: download the encrypted files now, open them at sign-in
+        const g = await GHVault.pull(c, null, { timeout: 60000 });
+        const cur = await get('data'); if (cur) await put('data-before-restore', cur);
+        const curA = await get('auth'); if (curA) await put('auth-before-restore', curA);
+        const recd = { gh: 1, rev: Math.max((cur && cur.rev) || 0, 0) + 1, savedAt: Date.now() };
+        await put('gh-cache', g.cache); await put('auth', g.auth); await put('data', recd); await del('cloud-base');
+        for (const kk of await keys()) if (String(kk).startsWith('pin:')) await del(kk);
+        cloud = { ...c, rev: g.rev, seq: 0, pushed: 0, since: Date.now() }; await put('cloud', cloud);
+        auth = g.auth; rev = recd.rev; chan && chan.postMessage({ rev });
+        return { users: g.auth.users.length, updatedAt: g.at, by: g.by };
+      }
       const r = await rpc('sgsmt_vault_get', { p_id: c.v, p_token: c.t, p_since: 0 }, 60000, c);
       const cur = await get('data'); if (cur) await put('data-before-restore', cur);
       const curA = await get('auth'); if (curA) await put('auth-before-restore', curA);
@@ -534,7 +594,7 @@ const Store = (() => {
     async disconnect() {
       if (!cloud) return;
       try { await cloudSync({ force: true, timeout: 10000 }); } catch (e) { /* keep local copy anyway */ }
-      cloud = null; await del('cloud'); await del('cloud-base'); cloudStatus('off', '');
+      cloud = null; await del('cloud'); await del('cloud-base'); await del('gh-cache'); cloudStatus('off', '');
       if (session) await commit('CLOUD_DISCONNECT', 'this device');
     },
   };
