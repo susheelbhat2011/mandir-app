@@ -214,3 +214,17 @@ tr.void td{color:#999;text-decoration:line-through}
 
 label.chk{font-weight:400;display:flex;gap:8px;align-items:flex-start}label.chk input{width:auto;margin-top:3px}
 .receipt .fill-in.fs1{font-size:.92em;line-height:1.25}.receipt .fill-in.fs2{font-size:.82em;line-height:1.22}.receipt .fill-in.fs3{font-size:.72em;line-height:1.2}
+
+/* Help */
+.help details.card>summary{cursor:pointer;list-style:none;padding:2px 0}
+.help details.card>summary::-webkit-details-marker{display:none}
+.help details.card>summary::before{content:'▸ ';color:#b3001b}
+.help details[open].card>summary::before{content:'▾ '}
+.help-body{margin-top:8px;line-height:1.55}
+.help-body ol,.help-body ul{padding-left:22px;margin:6px 0}
+.help-body li{margin:4px 0}
+.help-body table{width:100%;border-collapse:collapse;margin:8px 0}
+.help-body th,.help-body td,#print-area.help th,#print-area.help td{border:1px solid #e3e3e3;padding:6px 8px;text-align:left;vertical-align:top}
+.help-body h4{margin:12px 0 4px}
+.help-tip{background:#fff8e1;border-left:4px solid #e0a100;padding:8px 10px;border-radius:4px;margin:8px 0}
+#print-area.help table{border-collapse:collapse;width:100%}

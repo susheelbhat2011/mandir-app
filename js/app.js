@@ -11,7 +11,7 @@ const App = (() => {
   function can(p) { const s = Store.session; if (!s) return false; const list = PERMS[s.role] || []; return list.includes('*') || list.includes(p); }
 
   const ROUTES = {
-    dashboard: V.dashboard, donate: V.donate, receipts: V.receipts, devotees: V.devotees, calendar: Bookings.calendar, bookings: Bookings.list, mis: MIS.donors, analysis: MIS.expenses, reconcile: Recon.view, audited: Audited.view, categorise: Categorise.view, cloud: CloudView.view, approvals: Approvals.view, paytm: UpiReceipts.view, expenses: Finance.expenses, yearend: Finance.yearEnd,
+    dashboard: V.dashboard, donate: V.donate, receipts: V.receipts, devotees: V.devotees, calendar: Bookings.calendar, bookings: Bookings.list, mis: MIS.donors, analysis: MIS.expenses, reconcile: Recon.view, audited: Audited.view, categorise: Categorise.view, cloud: CloudView.view, approvals: Approvals.view, paytm: UpiReceipts.view, expenses: Finance.expenses, yearend: Finance.yearEnd, help: Help.view,
     accounts: V.accounts, import: V.importView, reports: V.reports, settings: V.settings, users: V.users, backup: V.backup, audit: V.audit,
   };
 
@@ -87,6 +87,7 @@ const App = (() => {
     // year-end / compliance reminders once a day, after any sign-in questions are answered
     const remind = (n = 0) => { if (!Store.session) return; if (!$('#modal').classList.contains('hidden')) { if (n < 30) setTimeout(() => remind(n + 1), 2000); return; } try { Finance.loginPrompt(); } catch (e) { console.error(e); } };
     setTimeout(remind, 2500);
+    Help.firstTip();
   }
 
   // ---- cloud sync ----
