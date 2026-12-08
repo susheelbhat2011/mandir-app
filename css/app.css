@@ -28,13 +28,65 @@ label>input,label>select,label>textarea{margin-top:4px;font-weight:400;font-size
 .btn:disabled{opacity:.5;cursor:not-allowed}
 .icon-btn{background:none;border:0;font-size:22px;cursor:pointer;display:none}
 
-/* auth */
-.auth-screen{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:20px;
-  background:linear-gradient(135deg,#fff3e6,#ffe0d0)}
-.auth-card{background:#fff;border-radius:16px;box-shadow:0 10px 40px rgba(0,0,0,.12);padding:28px;width:100%;max-width:400px;text-align:center}
-.auth-card form{text-align:left;margin-top:16px}
-.auth-card h1{color:var(--brand);font-size:20px}
-.auth-logo{width:84px;height:84px}
+/* auth – sign-in / first-time setup */
+.auth-screen{min-height:100vh;display:grid;grid-template-columns:minmax(400px,46%) 1fr;background:#faf7f3}
+.auth-hero{position:relative;overflow:hidden;color:#fff;padding:36px 52px 30px;display:flex;flex-direction:column;justify-content:space-between;gap:28px;
+  background:radial-gradient(120% 80% at 0% 0%,rgba(255,190,90,.22),transparent 55%),linear-gradient(155deg,#5e0716 0%,#8f0e22 38%,#c8102e 72%,#e2531d 100%)}
+.auth-hero::before{content:"";position:absolute;width:760px;height:760px;right:-300px;bottom:-300px;background:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%20600%20600%22%3E%3Cg%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-width%3D%221.3%22%3E%3Ccircle%20cx%3D%22300%22%20cy%3D%22300%22%20r%3D%2246%22/%3E%3Ccircle%20cx%3D%22300%22%20cy%3D%22300%22%20r%3D%2292%22/%3E%3Ccircle%20cx%3D%22300%22%20cy%3D%22300%22%20r%3D%22150%22/%3E%3Ccircle%20cx%3D%22300%22%20cy%3D%22300%22%20r%3D%22210%22/%3E%3Ccircle%20cx%3D%22300%22%20cy%3D%22300%22%20r%3D%22270%22/%3E%3Cellipse%20cx%3D%22300%22%20cy%3D%22210%22%20rx%3D%2216%22%20ry%3D%2244%22%20transform%3D%22rotate%280.0%20300%20300%29%22/%3E%3Cellipse%20cx%3D%22300%22%20cy%3D%22210%22%20rx%3D%2216%22%20ry%3D%2244%22%20transform%3D%22rotate%2830.0%20300%20300%29%22/%3E%3Cellipse%20cx%3D%22300%22%20cy%3D%22210%22%20rx%3D%2216%22%20ry%3D%2244%22%20transform%3D%22rotate%2860.0%20300%20300%29%22/%3E%3Cellipse%20cx%3D%22300%22%20cy%3D%22210%22%20rx%3D%2216%22%20ry%3D%2244%22%20transform%3D%22rotate%2890.0%20300%20300%29%22/%3E%3Cellipse%20cx%3D%22300%22%20cy%3D%22210%22%20rx%3D%2216%22%20ry%3D%2244%22%20transform%3D%22rotate%28120.0%20300%20300%29%22/%3E%3Cellipse%20cx%3D%22300%22%20cy%3D%22210%22%20rx%3D%2216%22%20ry%3D%2244%22%20transform%3D%22rotate%28150.0%20300%20300%29%22/%3E%3Cellipse%20cx%3D%22300%22%20cy%3D%22210%22%20rx%3D%2216%22%20ry%3D%2244%22%20transform%3D%22rotate%28180.0%20300%20300%29%22/%3E%3Cellipse%20cx%3D%22300%22%20cy%3D%22210%22%20rx%3D%2216%22%20ry%3D%2244%22%20transform%3D%22rotate%28210.0%20300%20300%29%22/%3E%3Cellipse%20cx%3D%22300%22%20cy%3D%22210%22%20rx%3D%2216%22%20ry%3D%2244%22%20transform%3D%22rotate%28240.0%20300%20300%29%22/%3E%3Cellipse%20cx%3D%22300%22%20cy%3D%22210%22%20rx%3D%2216%22%20ry%3D%2244%22%20transform%3D%22rotate%28270.0%20300%20300%29%22/%3E%3Cellipse%20cx%3D%22300%22%20cy%3D%22210%22%20rx%3D%2216%22%20ry%3D%2244%22%20transform%3D%22rotate%28300.0%20300%20300%29%22/%3E%3Cellipse%20cx%3D%22300%22%20cy%3D%22210%22%20rx%3D%2216%22%20ry%3D%2244%22%20transform%3D%22rotate%28330.0%20300%20300%29%22/%3E%3Cellipse%20cx%3D%22300%22%20cy%3D%22120%22%20rx%3D%2213%22%20ry%3D%2234%22%20transform%3D%22rotate%280.0%20300%20300%29%22/%3E%3Cellipse%20cx%3D%22300%22%20cy%3D%22120%22%20rx%3D%2213%22%20ry%3D%2234%22%20transform%3D%22rotate%2815.0%20300%20300%29%22/%3E%3Cellipse%20cx%3D%22300%22%20cy%3D%22120%22%20rx%3D%2213%22%20ry%3D%2234%22%20transform%3D%22rotate%2830.0%20300%20300%29%22/%3E%3Cellipse%20cx%3D%22300%22%20cy%3D%22120%22%20rx%3D%2213%22%20ry%3D%2234%22%20transform%3D%22rotate%2845.0%20300%20300%29%22/%3E%3Cellipse%20cx%3D%22300%22%20cy%3D%22120%22%20rx%3D%2213%22%20ry%3D%2234%22%20transform%3D%22rotate%2860.0%20300%20300%29%22/%3E%3Cellipse%20cx%3D%22300%22%20cy%3D%22120%22%20rx%3D%2213%22%20ry%3D%2234%22%20transform%3D%22rotate%2875.0%20300%20300%29%22/%3E%3Cellipse%20cx%3D%22300%22%20cy%3D%22120%22%20rx%3D%2213%22%20ry%3D%2234%22%20transform%3D%22rotate%2890.0%20300%20300%29%22/%3E%3Cellipse%20cx%3D%22300%22%20cy%3D%22120%22%20rx%3D%2213%22%20ry%3D%2234%22%20transform%3D%22rotate%28105.0%20300%20300%29%22/%3E%3Cellipse%20cx%3D%22300%22%20cy%3D%22120%22%20rx%3D%2213%22%20ry%3D%2234%22%20transform%3D%22rotate%28120.0%20300%20300%29%22/%3E%3Cellipse%20cx%3D%22300%22%20cy%3D%22120%22%20rx%3D%2213%22%20ry%3D%2234%22%20transform%3D%22rotate%28135.0%20300%20300%29%22/%3E%3Cellipse%20cx%3D%22300%22%20cy%3D%22120%22%20rx%3D%2213%22%20ry%3D%2234%22%20transform%3D%22rotate%28150.0%20300%20300%29%22/%3E%3Cellipse%20cx%3D%22300%22%20cy%3D%22120%22%20rx%3D%2213%22%20ry%3D%2234%22%20transform%3D%22rotate%28165.0%20300%20300%29%22/%3E%3Cellipse%20cx%3D%22300%22%20cy%3D%22120%22%20rx%3D%2213%22%20ry%3D%2234%22%20transform%3D%22rotate%28180.0%20300%20300%29%22/%3E%3Cellipse%20cx%3D%22300%22%20cy%3D%22120%22%20rx%3D%2213%22%20ry%3D%2234%22%20transform%3D%22rotate%28195.0%20300%20300%29%22/%3E%3Cellipse%20cx%3D%22300%22%20cy%3D%22120%22%20rx%3D%2213%22%20ry%3D%2234%22%20transform%3D%22rotate%28210.0%20300%20300%29%22/%3E%3Cellipse%20cx%3D%22300%22%20cy%3D%22120%22%20rx%3D%2213%22%20ry%3D%2234%22%20transform%3D%22rotate%28225.0%20300%20300%29%22/%3E%3Cellipse%20cx%3D%22300%22%20cy%3D%22120%22%20rx%3D%2213%22%20ry%3D%2234%22%20transform%3D%22rotate%28240.0%20300%20300%29%22/%3E%3Cellipse%20cx%3D%22300%22%20cy%3D%22120%22%20rx%3D%2213%22%20ry%3D%2234%22%20transform%3D%22rotate%28255.0%20300%20300%29%22/%3E%3Cellipse%20cx%3D%22300%22%20cy%3D%22120%22%20rx%3D%2213%22%20ry%3D%2234%22%20transform%3D%22rotate%28270.0%20300%20300%29%22/%3E%3Cellipse%20cx%3D%22300%22%20cy%3D%22120%22%20rx%3D%2213%22%20ry%3D%2234%22%20transform%3D%22rotate%28285.0%20300%20300%29%22/%3E%3Cellipse%20cx%3D%22300%22%20cy%3D%22120%22%20rx%3D%2213%22%20ry%3D%2234%22%20transform%3D%22rotate%28300.0%20300%20300%29%22/%3E%3Cellipse%20cx%3D%22300%22%20cy%3D%22120%22%20rx%3D%2213%22%20ry%3D%2234%22%20transform%3D%22rotate%28315.0%20300%20300%29%22/%3E%3Cellipse%20cx%3D%22300%22%20cy%3D%22120%22%20rx%3D%2213%22%20ry%3D%2234%22%20transform%3D%22rotate%28330.0%20300%20300%29%22/%3E%3Cellipse%20cx%3D%22300%22%20cy%3D%22120%22%20rx%3D%2213%22%20ry%3D%2234%22%20transform%3D%22rotate%28345.0%20300%20300%29%22/%3E%3Cellipse%20cx%3D%22300%22%20cy%3D%2255%22%20rx%3D%2210%22%20ry%3D%2226%22%20transform%3D%22rotate%280.0%20300%20300%29%22/%3E%3Cellipse%20cx%3D%22300%22%20cy%3D%2255%22%20rx%3D%2210%22%20ry%3D%2226%22%20transform%3D%22rotate%2810.0%20300%20300%29%22/%3E%3Cellipse%20cx%3D%22300%22%20cy%3D%2255%22%20rx%3D%2210%22%20ry%3D%2226%22%20transform%3D%22rotate%2820.0%20300%20300%29%22/%3E%3Cellipse%20cx%3D%22300%22%20cy%3D%2255%22%20rx%3D%2210%22%20ry%3D%2226%22%20transform%3D%22rotate%2830.0%20300%20300%29%22/%3E%3Cellipse%20cx%3D%22300%22%20cy%3D%2255%22%20rx%3D%2210%22%20ry%3D%2226%22%20transform%3D%22rotate%2840.0%20300%20300%29%22/%3E%3Cellipse%20cx%3D%22300%22%20cy%3D%2255%22%20rx%3D%2210%22%20ry%3D%2226%22%20transform%3D%22rotate%2850.0%20300%20300%29%22/%3E%3Cellipse%20cx%3D%22300%22%20cy%3D%2255%22%20rx%3D%2210%22%20ry%3D%2226%22%20transform%3D%22rotate%2860.0%20300%20300%29%22/%3E%3Cellipse%20cx%3D%22300%22%20cy%3D%2255%22%20rx%3D%2210%22%20ry%3D%2226%22%20transform%3D%22rotate%2870.0%20300%20300%29%22/%3E%3Cellipse%20cx%3D%22300%22%20cy%3D%2255%22%20rx%3D%2210%22%20ry%3D%2226%22%20transform%3D%22rotate%2880.0%20300%20300%29%22/%3E%3Cellipse%20cx%3D%22300%22%20cy%3D%2255%22%20rx%3D%2210%22%20ry%3D%2226%22%20transform%3D%22rotate%2890.0%20300%20300%29%22/%3E%3Cellipse%20cx%3D%22300%22%20cy%3D%2255%22%20rx%3D%2210%22%20ry%3D%2226%22%20transform%3D%22rotate%28100.0%20300%20300%29%22/%3E%3Cellipse%20cx%3D%22300%22%20cy%3D%2255%22%20rx%3D%2210%22%20ry%3D%2226%22%20transform%3D%22rotate%28110.0%20300%20300%29%22/%3E%3Cellipse%20cx%3D%22300%22%20cy%3D%2255%22%20rx%3D%2210%22%20ry%3D%2226%22%20transform%3D%22rotate%28120.0%20300%20300%29%22/%3E%3Cellipse%20cx%3D%22300%22%20cy%3D%2255%22%20rx%3D%2210%22%20ry%3D%2226%22%20transform%3D%22rotate%28130.0%20300%20300%29%22/%3E%3Cellipse%20cx%3D%22300%22%20cy%3D%2255%22%20rx%3D%2210%22%20ry%3D%2226%22%20transform%3D%22rotate%28140.0%20300%20300%29%22/%3E%3Cellipse%20cx%3D%22300%22%20cy%3D%2255%22%20rx%3D%2210%22%20ry%3D%2226%22%20transform%3D%22rotate%28150.0%20300%20300%29%22/%3E%3Cellipse%20cx%3D%22300%22%20cy%3D%2255%22%20rx%3D%2210%22%20ry%3D%2226%22%20transform%3D%22rotate%28160.0%20300%20300%29%22/%3E%3Cellipse%20cx%3D%22300%22%20cy%3D%2255%22%20rx%3D%2210%22%20ry%3D%2226%22%20transform%3D%22rotate%28170.0%20300%20300%29%22/%3E%3Cellipse%20cx%3D%22300%22%20cy%3D%2255%22%20rx%3D%2210%22%20ry%3D%2226%22%20transform%3D%22rotate%28180.0%20300%20300%29%22/%3E%3Cellipse%20cx%3D%22300%22%20cy%3D%2255%22%20rx%3D%2210%22%20ry%3D%2226%22%20transform%3D%22rotate%28190.0%20300%20300%29%22/%3E%3Cellipse%20cx%3D%22300%22%20cy%3D%2255%22%20rx%3D%2210%22%20ry%3D%2226%22%20transform%3D%22rotate%28200.0%20300%20300%29%22/%3E%3Cellipse%20cx%3D%22300%22%20cy%3D%2255%22%20rx%3D%2210%22%20ry%3D%2226%22%20transform%3D%22rotate%28210.0%20300%20300%29%22/%3E%3Cellipse%20cx%3D%22300%22%20cy%3D%2255%22%20rx%3D%2210%22%20ry%3D%2226%22%20transform%3D%22rotate%28220.0%20300%20300%29%22/%3E%3Cellipse%20cx%3D%22300%22%20cy%3D%2255%22%20rx%3D%2210%22%20ry%3D%2226%22%20transform%3D%22rotate%28230.0%20300%20300%29%22/%3E%3Cellipse%20cx%3D%22300%22%20cy%3D%2255%22%20rx%3D%2210%22%20ry%3D%2226%22%20transform%3D%22rotate%28240.0%20300%20300%29%22/%3E%3Cellipse%20cx%3D%22300%22%20cy%3D%2255%22%20rx%3D%2210%22%20ry%3D%2226%22%20transform%3D%22rotate%28250.0%20300%20300%29%22/%3E%3Cellipse%20cx%3D%22300%22%20cy%3D%2255%22%20rx%3D%2210%22%20ry%3D%2226%22%20transform%3D%22rotate%28260.0%20300%20300%29%22/%3E%3Cellipse%20cx%3D%22300%22%20cy%3D%2255%22%20rx%3D%2210%22%20ry%3D%2226%22%20transform%3D%22rotate%28270.0%20300%20300%29%22/%3E%3Cellipse%20cx%3D%22300%22%20cy%3D%2255%22%20rx%3D%2210%22%20ry%3D%2226%22%20transform%3D%22rotate%28280.0%20300%20300%29%22/%3E%3Cellipse%20cx%3D%22300%22%20cy%3D%2255%22%20rx%3D%2210%22%20ry%3D%2226%22%20transform%3D%22rotate%28290.0%20300%20300%29%22/%3E%3Cellipse%20cx%3D%22300%22%20cy%3D%2255%22%20rx%3D%2210%22%20ry%3D%2226%22%20transform%3D%22rotate%28300.0%20300%20300%29%22/%3E%3Cellipse%20cx%3D%22300%22%20cy%3D%2255%22%20rx%3D%2210%22%20ry%3D%2226%22%20transform%3D%22rotate%28310.0%20300%20300%29%22/%3E%3Cellipse%20cx%3D%22300%22%20cy%3D%2255%22%20rx%3D%2210%22%20ry%3D%2226%22%20transform%3D%22rotate%28320.0%20300%20300%29%22/%3E%3Cellipse%20cx%3D%22300%22%20cy%3D%2255%22%20rx%3D%2210%22%20ry%3D%2226%22%20transform%3D%22rotate%28330.0%20300%20300%29%22/%3E%3Cellipse%20cx%3D%22300%22%20cy%3D%2255%22%20rx%3D%2210%22%20ry%3D%2226%22%20transform%3D%22rotate%28340.0%20300%20300%29%22/%3E%3Cellipse%20cx%3D%22300%22%20cy%3D%2255%22%20rx%3D%2210%22%20ry%3D%2226%22%20transform%3D%22rotate%28350.0%20300%20300%29%22/%3E%3C/g%3E%3C/svg%3E") center/contain no-repeat;opacity:.13;pointer-events:none}
+.auth-hero::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,transparent 60%,rgba(0,0,0,.18));pointer-events:none}
+.auth-hero>*{position:relative;z-index:1}
+.hero-top{display:flex;align-items:center;gap:14px}
+.hero-logo{width:56px;height:56px;border-radius:50%;background:#fff;padding:4px;box-shadow:0 4px 14px rgba(0,0,0,.25)}
+.hero-name{font-weight:700;font-size:17px;letter-spacing:.2px}
+.hero-reg{font-size:12px;opacity:.75;margin-top:2px}
+.hero-mantra{display:inline-block;color:#ffd67a;font-size:15px;letter-spacing:1.5px;padding:4px 12px;border:1px solid rgba(255,214,122,.45);border-radius:20px;margin-bottom:18px}
+.hero-title{font-size:36px;line-height:1.15;font-weight:700;margin:0 0 14px;letter-spacing:-.3px}
+.hero-tag{font-size:15px;line-height:1.55;opacity:.88;max-width:470px;margin:0 0 26px}
+.hero-feats{list-style:none;margin:0;padding:0;display:grid;gap:10px;max-width:500px}
+.hero-feats li{display:flex;gap:14px;align-items:center;padding:12px 14px;border-radius:12px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.14);backdrop-filter:blur(2px)}
+.hero-feats b{display:block;font-size:14px}
+.hero-feats small{display:block;font-size:12px;opacity:.78;margin-top:2px;line-height:1.4}
+.hf-ic{flex:0 0 40px;height:40px;border-radius:10px;background:rgba(255,255,255,.14);display:flex;align-items:center;justify-content:center;font-size:20px}
+.hero-foot{display:flex;flex-wrap:wrap;gap:8px 18px;font-size:12px;opacity:.85}
+
+.auth-main{display:flex;flex-direction:column;align-items:center;justify-content:center;padding:40px 24px 20px;gap:18px}
+.auth-card{background:#fff;border-radius:18px;box-shadow:0 1px 2px rgba(0,0,0,.04),0 18px 50px rgba(80,20,20,.10);border:1px solid #efe8e2;padding:34px 36px 26px;width:100%;max-width:440px}
+.auth-mobile-brand{display:none}
+.auth-greet{display:flex;justify-content:space-between;gap:10px;font-size:12px;color:#8a7a6e;text-transform:uppercase;letter-spacing:.8px;font-weight:600}
+.auth-title{font-size:28px;margin:10px 0 4px;letter-spacing:-.3px;color:#1d1d1d}
+.auth-sub{color:#6b6460;font-size:13.5px;margin:0 0 20px;line-height:1.5}
+.auth-card form{text-align:left}
+.auth-card label{font-size:12.5px;color:#3d3d3d}
+.auth-card input:not([type=checkbox]){height:46px;padding:10px 14px;border-radius:10px;border-color:#ddd5cf;background:#fdfcfb;font-size:15px;transition:border-color .15s,box-shadow .15s}
+.auth-card input:not([type=checkbox]):focus{outline:none;border-color:var(--brand);box-shadow:0 0 0 4px rgba(200,16,46,.12);background:#fff}
+.auth-card .pin-input{letter-spacing:10px;text-align:center;font-size:20px}
+.pw-wrap{position:relative;display:block;margin-top:4px}.pw-wrap input{margin:0;padding-right:46px!important}
+.pw-eye{position:absolute;right:6px;top:50%;transform:translateY(-50%);border:0;background:none;cursor:pointer;font-size:16px;opacity:.55;padding:6px 8px;border-radius:8px}.pw-eye:hover{opacity:1;background:#f4efeb}
+.auth-submit{height:48px;font-size:15.5px;border-radius:11px;margin-top:6px;background:linear-gradient(135deg,#c8102e,#a50d26);box-shadow:0 6px 16px rgba(200,16,46,.25);letter-spacing:.2px}
+.auth-submit:hover{background:linear-gradient(135deg,#b00e28,#8f0b21)}
+.auth-or{display:flex;align-items:center;gap:10px;color:#9a8f87;font-size:11.5px;text-transform:uppercase;letter-spacing:.8px;margin:8px 0 12px}
+.auth-or::before,.auth-or::after{content:"";flex:1;height:1px;background:#ece5df}
+.auth-opts{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}
+.auth-opt{display:flex;gap:10px;align-items:flex-start;padding:11px 12px;border:1px solid #ece5df;border-radius:12px;text-decoration:none;color:#222;background:#fff;transition:border-color .15s,box-shadow .15s,transform .15s}
+.auth-opt:hover{border-color:#e7b9a6;box-shadow:0 4px 14px rgba(120,40,20,.08);transform:translateY(-1px)}
+.auth-opt>span{font-size:20px;line-height:1.1}.auth-opt b{display:block;font-size:13px}.auth-opt small{display:block;font-size:11.5px;color:#7a706a;margin-top:2px;line-height:1.35}
+.auth-hint{text-align:center;margin:10px 0 0}
+.auth-g2{gap:0 12px}
+.auth-foot{font-size:11.5px;color:#9a8f87;text-align:center;margin:0}
+.auth-logo{width:46px;height:46px}
+.auth-card .notice{margin:0 0 14px}
+.auth-card .install-btn{margin-top:2px}
+@media (max-width:1100px){.hero-title{font-size:30px}.auth-hero{padding:30px 36px 26px}}
+@media (max-width:880px){
+  .auth-screen{grid-template-columns:1fr;background:linear-gradient(180deg,#7a0a1c 0,#c8102e 210px,#faf7f3 210px)}
+  .auth-hero{display:none}
+  .auth-main{justify-content:flex-start;padding:22px 14px 18px}
+  .auth-card{padding:24px 20px 20px;border-radius:16px}
+  .auth-mobile-brand{display:flex;align-items:center;gap:12px;padding-bottom:16px;margin-bottom:16px;border-bottom:1px solid #f0e9e3}
+  .auth-mobile-brand b{display:block;color:var(--brand);font-size:15.5px;line-height:1.25}.auth-mobile-brand span{font-size:11.5px;color:#8a7a6e}
+  .auth-title{font-size:24px}
+}
+@media (max-width:420px){.auth-opts{grid-template-columns:1fr}.auth-g2{grid-template-columns:1fr}}
 .notice{background:#fff7e6;border:1px solid #ffd48a;padding:10px;border-radius:8px;font-size:13px}
 
 /* layout */
@@ -192,11 +244,12 @@ tr.void td{color:#999;text-decoration:line-through}
 
 .sidebar a .nbadge{margin-left:6px;background:#d9480f;color:#fff;border-radius:10px;padding:0 7px;font-size:11px;font-weight:700;line-height:18px;display:inline-block}
 
-.lg-known{background:#fff7e6;border:1px solid #ffd48a;border-radius:8px;padding:10px;margin-bottom:10px;font-size:14px}
-.lg-known a{display:block;margin-top:4px}
-.lg-tabs{display:flex;gap:0;margin:4px 0 10px;border:1px solid var(--line,#ddd);border-radius:8px;overflow:hidden}
-.lg-tabs button{flex:1;border:0;background:#fff;padding:8px;font:inherit;font-size:13px;cursor:pointer;color:#555}
-.lg-tabs button.on{background:var(--brand,#c8102e);color:#fff;font-weight:600}
+.lg-known{display:flex;align-items:center;gap:12px;background:#fbf6f1;border:1px solid #f0e2d6;border-radius:12px;padding:12px 14px;margin-bottom:14px;font-size:14px}
+.lg-known a{display:block;margin-top:2px}
+.lg-avatar{flex:0 0 40px;height:40px;border-radius:50%;background:linear-gradient(135deg,#f26a1b,#c8102e);color:#fff;font-weight:700;display:flex;align-items:center;justify-content:center;font-size:16px}
+.lg-tabs{display:flex;gap:4px;margin:2px 0 12px;padding:4px;background:#f4efeb;border-radius:11px}
+.lg-tabs button{flex:1;border:0;background:transparent;padding:8px;font:inherit;font-size:13px;cursor:pointer;color:#6b6460;border-radius:8px}
+.lg-tabs button.on{background:#fff;color:var(--brand);font-weight:700;box-shadow:0 1px 3px rgba(0,0,0,.12)}
 .pin-input{font-size:26px!important;letter-spacing:12px;text-align:center;font-family:monospace}
 .lg-remember{font-weight:400!important;display:flex!important;align-items:center;gap:8px;font-size:13px}
 .lg-remember input{width:auto!important;margin:0}
@@ -238,3 +291,6 @@ label.chk{font-weight:400;display:flex;gap:8px;align-items:flex-start}label.chk 
 @media print{.flow{border:none;page-break-inside:avoid}.flow svg{min-width:0}#print-area.help h3{page-break-after:avoid}}
 .fc-hint{display:none;margin:0}@media (max-width:700px){.fc-hint{display:block}}
 a.btn{text-decoration:none}
+.auth-greet{flex-wrap:wrap}.auth-greet span{white-space:nowrap}
+.auth-g2>label{margin-bottom:10px}
+@media (max-width:880px){.auth-greet{font-size:11px;letter-spacing:.5px}.auth-screen{background:linear-gradient(180deg,#7a0a1c 0,#c8102e 170px,#e9b3a3 240px,#faf7f3 300px)}}

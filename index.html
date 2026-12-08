@@ -17,36 +17,69 @@
 <body>
 <!-- Login / first-time setup -->
 <div id="auth-screen" class="auth-screen hidden">
-  <div class="auth-card">
-    <img src="assets/logo.png" alt="" class="auth-logo">
-    <h1>Shree Gauri Shankar Mandir Trust</h1>
-    <p class="muted">Donations · Receipts · Accounts · Bookings</p>
+  <aside class="auth-hero" aria-label="About the app">
+    <div class="hero-top">
+      <img src="assets/logo.png" alt="" class="hero-logo">
+      <div><div class="hero-name">Shree Gauri Shankar Mandir Trust</div><div class="hero-reg">Regd. No. 11131</div></div>
+    </div>
+    <div class="hero-mid">
+      <div class="hero-mantra" lang="sa">ॐ नमः शिवाय</div>
+      <h1 class="hero-title">Temple administration,<br>in one secure place.</h1>
+      <p class="hero-tag">Donations, receipts, accounts, bookings and reports – for the trustees, office and counter, on every computer and phone.</p>
+      <ul class="hero-feats">
+        <li><span class="hf-ic">🙏</span><div><b>Donations &amp; 80G receipts</b><small>Numbered receipts on print, WhatsApp and email · Paytm statement to receipts</small></div></li>
+        <li><span class="hf-ic">📒</span><div><b>Books of account</b><small>Vouchers with approval · Cash &amp; Bank Book · Receipts &amp; Payments · I&amp;E</small></div></li>
+        <li><span class="hf-ic">📅</span><div><b>Puja &amp; venue bookings</b><small>Calendar, advances and dues, with reminders</small></div></li>
+        <li><span class="hf-ic">☁️</span><div><b>Every device in step</b><small>Same data on all devices · audit log · weekly backup</small></div></li>
+      </ul>
+    </div>
+    <div class="hero-foot"><span>🔒 Encrypted on every device</span><span>👥 Role-based access</span><span>🕵️ Every change recorded</span></div>
+  </aside>
+
+  <main class="auth-main">
+    <div class="auth-card">
+      <div class="auth-mobile-brand"><img src="assets/logo.png" alt="" class="auth-logo"><div><b>Shree Gauri Shankar Mandir Trust</b><span>Regd. No. 11131</span></div></div>
+      <div class="auth-greet"><span id="auth-greet">Namaste</span><span id="auth-date"></span></div>
+      <h2 class="auth-title" id="auth-title">Sign in</h2>
+      <p class="auth-sub" id="auth-sub">Use your own user ID – every receipt and entry is recorded in your name.</p>
     <form id="login-form" class="hidden" autocomplete="on">
-      <div id="lg-known" class="hidden lg-known">Welcome back, <b id="lg-name"></b> <a href="#" id="lg-switch" class="small">Not you? Change user</a></div>
-      <label id="lg-userl">User ID<input name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required></label>
+      <div id="lg-known" class="hidden lg-known"><span class="lg-avatar" id="lg-avatar">🙂</span><div>Welcome back, <b id="lg-name"></b><a href="#" id="lg-switch" class="small">Not you? Change user</a></div></div>
+      <label id="lg-userl">User ID<input name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required placeholder="e.g. ramesh"></label>
       <div class="lg-tabs" id="lg-tabs"><button type="button" data-mode="pin">6-digit passcode</button><button type="button" data-mode="pw">Password</button></div>
-      <label id="lg-pwl">Password<input name="password" type="password" autocomplete="current-password"></label>
+      <label id="lg-pwl">Password<span class="pw-wrap"><input name="password" type="password" autocomplete="current-password" placeholder="Your password"><button type="button" class="pw-eye" data-eye aria-label="Show password" title="Show / hide">👁</button></span></label>
       <label id="lg-pinl" class="hidden">Passcode<input name="pin" class="pin-input" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="off" placeholder="••••••"></label>
       <label class="lg-remember"><input type="checkbox" name="remember" id="lg-remember"> Remember my user ID on this device</label>
-      <button class="btn primary block" type="submit">Sign in</button>
+      <button class="btn primary block auth-submit" type="submit">Sign in →</button>
       <p class="error" id="login-error"></p>
-      <p class="small muted">Forgotten password? Ask the administrator to reset it.<br>
-        <a href="#" id="restore-link">Restore from a backup file</a> · <a href="#" class="join-link">☁️ Connect this device to the trust's cloud</a></p>
+      <div class="auth-or"><span>other options</span></div>
+      <div class="auth-opts">
+        <a href="#" class="join-link auth-opt"><span>☁️</span><div><b>Connect this device</b><small>to the trust's cloud with a link code</small></div></a>
+        <a href="#" id="restore-link" class="auth-opt"><span>💾</span><div><b>Restore a backup</b><small>from a .sgsmt backup file</small></div></a>
+      </div>
       <button type="button" class="btn block install-btn hidden" id="install-btn-login">📲 Install app icon on this device</button>
+      <p class="small muted auth-hint">Forgotten password? Ask the administrator to reset it.</p>
     </form>
     <form id="setup-form" class="hidden" autocomplete="off">
       <p class="notice">First-time setup on this device. Create the <b>Administrator</b> account.</p>
-      <label>Full name<input name="name" required></label>
-      <label>User ID<input name="username" required pattern="[A-Za-z0-9._\-]{3,30}" title="3-30 letters, digits, dot, dash or underscore"></label>
-      <label>Password<input name="password" type="password" required minlength="8"></label>
-      <label>Confirm password<input name="password2" type="password" required minlength="8"></label>
+      <label>Full name<input name="name" required placeholder="e.g. Ramesh Bhat"></label>
+      <label>User ID<input name="username" required pattern="[A-Za-z0-9._\-]{3,30}" title="3-30 letters, digits, dot, dash or underscore" placeholder="e.g. admin"></label>
+      <div class="grid g2 auth-g2">
+        <label>Password<span class="pw-wrap"><input name="password" type="password" required minlength="8"><button type="button" class="pw-eye" data-eye aria-label="Show password" title="Show / hide">👁</button></span></label>
+        <label>Confirm password<input name="password2" type="password" required minlength="8"></label>
+      </div>
       <p class="small muted">At least 8 characters with a letter and a number. There is no password recovery for the administrator – keep it safe.</p>
-      <button class="btn primary block" type="submit">Create administrator</button>
+      <button class="btn primary block auth-submit" type="submit">Create administrator →</button>
       <p class="error" id="setup-error"></p>
-      <p class="small muted">Already using the app on another device? <a href="#" class="join-link"><b>☁️ Connect this device to the trust's cloud</b></a><br>Or <a href="#" id="restore-link2">restore from a backup file</a></p>
+      <div class="auth-or"><span>already using the app?</span></div>
+      <div class="auth-opts">
+        <a href="#" class="join-link auth-opt"><span>☁️</span><div><b>Connect this device</b><small>to the trust's cloud with a link code</small></div></a>
+        <a href="#" id="restore-link2" class="auth-opt"><span>💾</span><div><b>Restore a backup</b><small>from a .sgsmt backup file</small></div></a>
+      </div>
     </form>
     <input type="file" id="restore-file" accept=".sgsmt,.json" hidden>
-  </div>
+    </div>
+    <p class="auth-foot">© <span id="auth-year"></span> Shree Gauri Shankar Mandir Trust · For authorised trust members only</p>
+  </main>
 </div>
 
 <!-- Main app -->

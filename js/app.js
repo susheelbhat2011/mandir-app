@@ -149,13 +149,22 @@ const App = (() => {
   async function prepareLogin() {
     const f = $('#login-form'), r = remembered();
     $('#lg-known').classList.toggle('hidden', !r); $('#lg-userl').classList.toggle('hidden', !!r);
-    if (r) { f.username.value = r.username; $('#lg-name').textContent = r.name || r.username; }
+    if (r) { f.username.value = r.username; $('#lg-name').textContent = r.name || r.username; $('#lg-avatar').textContent = String(r.name || r.username).split(/\s+/).map(w => w[0] || '').join('').slice(0, 2).toUpperCase(); }
     f.remember.checked = !!r;
     const has = await refreshLoginOptions();
     setLoginMode(has ? 'pin' : 'pw');
   }
 
+  function authHeader(mode) {
+    const now = new Date(), hr = now.getHours();
+    $('#auth-greet').textContent = 'Namaste · ' + (hr < 12 ? 'Good morning' : hr < 17 ? 'Good afternoon' : 'Good evening');
+    $('#auth-date').textContent = now.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
+    $('#auth-year').textContent = now.getFullYear();
+    $('#auth-title').textContent = mode === 'setup' ? 'Set up this device' : 'Sign in';
+    $('#auth-sub').textContent = mode === 'setup' ? 'Create the administrator account, or connect this device to the trust\'s cloud below.' : 'Use your own user ID – every receipt and entry is recorded in your name.';
+  }
   function showAuth(mode) {
+    authHeader(mode);
     $('#auth-screen').classList.remove('hidden');
     $('#login-form').classList.toggle('hidden', mode !== 'login');
     $('#setup-form').classList.toggle('hidden', mode !== 'setup');
@@ -245,7 +254,7 @@ const App = (() => {
         if (loginMode === 'pin') await Store.loginPin(x.username, x.pin); else await Store.login(x.username, x.password);
         remember(lf.remember.checked); enterApp(); setTimeout(offerPin, 900);
       } catch (er) { $('#login-error').textContent = er.message; e.target.password.value = ''; e.target.pin.value = ''; await refreshLoginOptions(); (loginMode === 'pin' ? e.target.pin : e.target.password).focus(); }
-      finally { btn.disabled = false; btn.textContent = 'Sign in'; }
+      finally { btn.disabled = false; btn.textContent = 'Sign in →'; }
     };
     lf.pin.oninput = () => { lf.pin.value = lf.pin.value.replace(/\D/g, '').slice(0, 6); if (lf.pin.value.length === 6) lf.requestSubmit(); };
     lf.username.addEventListener('change', refreshLoginOptions); lf.username.addEventListener('blur', refreshLoginOptions);
@@ -260,6 +269,7 @@ const App = (() => {
       catch (er) { $('#setup-error').textContent = er.message; }
     };
     const pickRestore = (e) => { e.preventDefault(); $('#restore-file').click(); };
+    $$('[data-eye]').forEach(b => b.onclick = () => { const i = b.previousElementSibling, show = i.type === 'password'; i.type = show ? 'text' : 'password'; b.textContent = show ? '🙈' : '👁'; b.setAttribute('aria-label', show ? 'Hide password' : 'Show password'); i.focus(); });
     $('#restore-link').onclick = pickRestore; $('#restore-link2').onclick = pickRestore;
     $('#restore-file').onchange = async (e) => {
       const file = e.target.files[0]; if (!file) return;
