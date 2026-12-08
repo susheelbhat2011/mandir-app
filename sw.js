@@ -1,5 +1,5 @@
 /* Offline support: always tries the network first (so updates arrive), falls back to the cached copy when offline. */
-const CACHE = 'sgsmt-v32';
+const CACHE = 'sgsmt-v33';
 const FILES = ['./', 'index.html', 'css/app.css', 'js/util.js', 'js/merge.js', 'js/ghvault.js', 'js/store.js', 'js/receipt.js', 'js/charts.js', 'js/views.js', 'js/bookings.js', 'js/app.js', 'js/mis.js', 'js/recon.js', 'js/upireceipts.js', 'js/pdfstmt.js', 'js/audited.js', 'js/categorise.js', 'js/cloudview.js', 'js/approvals.js', 'js/finance.js', 'js/help.js', 'vendor/pdf.min.mjs', 'vendor/html2canvas.min.js', 'vendor/pdf.worker.min.mjs',
   'assets/logo.png', 'assets/qr-payment.png', 'assets/qr-visit.png', 'assets/icon-192.png', 'assets/icon-512.png', 'manifest.webmanifest'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting())); });

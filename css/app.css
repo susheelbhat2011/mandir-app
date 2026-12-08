@@ -237,3 +237,4 @@ label.chk{font-weight:400;display:flex;gap:8px;align-items:flex-start}label.chk 
 .flow-legend i{display:inline-block;width:14px;height:12px;border:1.4px solid;border-radius:3px;margin-right:5px;vertical-align:-1px}
 @media print{.flow{border:none;page-break-inside:avoid}.flow svg{min-width:0}#print-area.help h3{page-break-after:avoid}}
 .fc-hint{display:none;margin:0}@media (max-width:700px){.fc-hint{display:block}}
+a.btn{text-decoration:none}

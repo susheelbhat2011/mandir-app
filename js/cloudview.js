@@ -51,6 +51,13 @@ const CloudView = (() => {
       return;
     }
     const s = Store.db.settings;
+    // direct links to the trust's own Supabase project (from https://<ref>.supabase.co) or GitHub repository
+    const ref = st.kind === 'supabase' ? ((st.url || '').match(/^https:\/\/([a-z0-9]+)\.supabase\.(co|in)/i) || [])[1] : '';
+    const supa = ref ? 'https://supabase.com/dashboard/project/' + ref : 'https://supabase.com/dashboard/projects';
+    const sqlNew = ref ? supa + '/sql/new' : supa;
+    const links = st.kind === 'github'
+      ? `<a class="btn" href="https://${esc(st.url)}" target="_blank" rel="noopener">🐙 Open the GitHub repository</a> <a class="btn" href="https://${esc(st.url)}/commits" target="_blank" rel="noopener">📜 Save history</a> <a class="btn" href="https://github.com/settings/personal-access-tokens" target="_blank" rel="noopener">🔑 GitHub tokens</a>`
+      : `<a class="btn" href="${supa}" target="_blank" rel="noopener" id="cl-supa">🟢 Open our Supabase project</a> <a class="btn" href="${sqlNew}" target="_blank" rel="noopener">🧾 Supabase SQL Editor</a> <a class="btn" href="https://supabase.com/dashboard/org/_/usage" target="_blank" rel="noopener">📊 Space used (free limit 500 MB)</a>`;
     el.innerHTML = `<h2>☁️ Cloud Sync</h2>
       <div class="kpis">
         <div class="kpi ${st.state === 'ok' ? 'good' : st.state === 'syncing' ? '' : 'alert'}"><div class="label">Status</div><div class="value">${st.state === 'ok' ? '✔ In sync' : st.state === 'syncing' ? '⟳ Syncing…' : '⚠ Offline'}</div><div class="sub">${esc(st.error || 'All devices share the same data')}</div></div>
@@ -58,10 +65,12 @@ const CloudView = (() => {
         <div class="kpi ${st.pending ? 'alert' : 'good'}"><div class="label">Changes waiting to upload</div><div class="value">${st.pending}</div><div class="sub">${st.pending ? 'will upload when the internet is back' : 'nothing pending'}</div></div>
         <div class="kpi"><div class="label">Cloud version</div><div class="value">${st.rev}</div><div class="sub small">${st.kind === 'github' ? '🐙 ' : ''}${esc(st.url.replace(/^https:\/\//, ''))}</div></div></div>
       ${admin && st.kind === 'supabase' && !s.supaScript2 ? `<div class="warnbox"><b>One-time update for Supabase (2 minutes):</b> the cloud script now keeps fewer old copies, so the free 500 MB limit is never reached.
-        <ol style="margin:6px 0 6px 18px"><li><button class="btn sm" id="cl-copysql2">📋 Copy setup script</button></li><li>Supabase → <b>SQL Editor → New query</b> → paste → <b>Run</b> (your data is not touched).</li><li><button class="btn sm" id="cl-sqldone">✔ Done</button></li></ol></div>` : ''}
+        <ol style="margin:6px 0 6px 18px"><li><button class="btn sm" id="cl-copysql2">📋 Copy setup script</button></li><li><a class="btn sm" href="${sqlNew}" target="_blank" rel="noopener">🧾 Open Supabase SQL Editor</a> → paste (Ctrl+V) → <b>Run</b> (your data is not touched).</li><li><button class="btn sm" id="cl-sqldone">✔ Done</button></li></ol></div>` : ''}
       <div class="card"><button class="btn primary" id="cl-sync">⟳ Sync now</button> <button class="btn" id="cl-relink">🔑 Update token / link code</button>
         ${st.renumbered.length ? `<div class="warnbox" style="margin-top:10px">Numbers changed because two devices issued the same number at the same moment: ${st.renumbered.map(r => esc(r.from + ' → ' + r.to)).join(', ')}</div>` : ''}</div>
-      ${admin ? `<div class="card"><h3>📲 Add another device</h3>
+      ${admin ? `<div class="card"><h3>🔗 ${st.kind === 'github' ? 'GitHub' : 'Supabase'} links</h3><div class="toolbar" style="flex-wrap:wrap;gap:8px">${links}</div>
+        <p class="small muted">Sign in with the account that created it. ${st.kind === 'github' ? 'The token expires – renew it on GitHub, then use “🔑 Update token / link code” above.' : 'If the cloud shows “Offline” for everyone, open the project: a free project that was not used for a week is paused – click <b>Restore project</b> there and wait a few minutes. Nothing is lost.'}</p></div>
+      <div class="card"><h3>📲 Add another device</h3>
         <p>On the other computer / phone open the app → on the sign-in screen tap <b>“Connect this device to the trust's cloud”</b> → paste the <b>device link code</b> → then sign in with that person's own user ID and password.</p>
         <button class="btn" id="cl-code">Show device link code</button>
         <p class="small muted">Share the link code only with trust devices (it allows downloading the encrypted data; it still needs a user ID and password to open). Add users under <a href="#/users">Users</a> – they appear on all devices.</p></div>
