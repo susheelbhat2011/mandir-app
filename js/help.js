@@ -8,7 +8,88 @@ const Help = (() => {
   const go = (route, label) => `<a href="#/${route}">${label}</a>`;
   const ALL = ['admin', 'accountant', 'cashier', 'viewer'], STAFF = ['admin', 'accountant', 'cashier'], ACC = ['admin', 'accountant'], ADM = ['admin'];
 
+
+  // ---------- flow diagrams (drawn as SVG from a small grid of boxes and arrows) ----------
+  const KIND = { src: ['#eef7ee', '#3d8b40'], screen: ['#eaf2fd', '#2a6fc9'], doc: ['#fff4e8', '#d9822b'], check: ['#fffbe6', '#c9a100'], store: ['#f3eefb', '#7b4bb7'], out: ['#f2f2f2', '#666'] };
+  function flow({ cols, rows, nodes, edges, cw = 196, rh = 96, w = 164, h = 66 }) {
+    const pad = 14, W = cols * cw + pad * 2, H = rows * rh + pad * 2 + 10;
+    const N = {}; nodes.forEach(n => { N[n.id] = { ...n, x: pad + n.c * cw + (cw - w) / 2, y: pad + n.r * rh + (rh - (n.h || h)) / 2, w, h: n.h || h }; });
+    const arrow = (id, col) => `<marker id="${id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="${col}"/></marker>`;
+    const uid = 'f' + Math.random().toString(36).slice(2, 7);
+    const paths = edges.map(([a, b, label, opt = {}]) => {
+      const A = N[a], B = N[b], col = opt.color || '#555';
+      let d, lx, ly;
+      if (A.c < B.c) { const sx = A.x + A.w, sy = A.y + A.h / 2, ex = B.x, ey = B.y + B.h / 2, mx = (opt.late ? ex - (cw - w) / 2 : sx + (cw - w) / 2) + (opt.dx || 0);
+        d = sy === ey ? `M${sx},${sy} H${ex}` : `M${sx},${sy} H${mx} V${ey} H${ex}`; lx = sy === ey ? (sx + ex) / 2 : mx; ly = sy === ey ? sy - 6 : (sy + ey) / 2; }
+      else if (A.c === B.c) { const down = B.r > A.r, sx = A.x + A.w / 2 + (opt.dx || 0), sy = down ? A.y + A.h : A.y, ey = down ? B.y : B.y + B.h; d = `M${sx},${sy} V${ey}`; lx = sx + 6; ly = (sy + ey) / 2; }
+      else { const sy = A.y + A.h / 2, ey = B.y + B.h / 2, sx = A.x, ex = B.x + B.w, mx = sx - (cw - w) / 2; d = sy === ey ? `M${sx},${sy} H${ex}` : `M${sx},${sy} H${mx} V${ey} H${ex}`; lx = (sx + ex) / 2; ly = sy === ey ? sy - 6 : ey - 6; }
+      const lab = label ? `<text x="${lx}" y="${ly}" text-anchor="${A.c === B.c ? 'start' : 'middle'}" font-size="10.5" fill="${col}" stroke="#fff" stroke-width="3" paint-order="stroke">${esc(label)}</text>` : '';
+      return `<path d="${d}" fill="none" stroke="${col}" stroke-width="1.6" ${opt.dash ? 'stroke-dasharray="5 4"' : ''} marker-end="url(#${uid}${col === '#555' ? '' : 'c'})" ${opt.both ? `marker-start="url(#${uid}${col === '#555' ? '' : 'c'})"` : ''}/>${lab}`;
+    }).join('');
+    const boxes = Object.values(N).map(n => { const [bg, bd] = KIND[n.k || 'screen'], lines = n.t.split('\n'), lh = 14, y0 = n.y + n.h / 2 - (lines.length - 1) * lh / 2 + 4;
+      return `<rect x="${n.x}" y="${n.y}" width="${n.w}" height="${n.h}" rx="9" fill="${bg}" stroke="${bd}" stroke-width="1.4"/>` + lines.map((l, i) => `<text x="${n.x + n.w / 2}" y="${y0 + i * lh}" text-anchor="middle" font-size="${i === 0 ? 12.5 : 11}" ${i === 0 ? 'font-weight="700"' : ''} fill="#222">${esc(l)}</text>`).join(''); }).join('');
+    return `<div class="flow"><svg viewBox="0 0 ${W} ${H}" width="100%" role="img" style="max-width:${W}px;font-family:Calibri,'Segoe UI',Arial,sans-serif"><defs>${arrow(uid, '#555')}${arrow(uid + 'c', '#b3001b')}</defs>${paths}${boxes}</svg></div>`;
+  }
+  const legend = () => `<div class="flow-legend small">${[['src', 'Money / work comes from'], ['screen', 'Screen in the app'], ['doc', 'Document produced'], ['check', 'Check / approval'], ['store', 'Data store'], ['out', 'Goes to']].map(([k, l]) => `<span><i style="background:${KIND[k][0]};border-color:${KIND[k][1]}"></i>${l}</span>`).join('')}</div>`;
+
+  const FLOW_MONEY = () => flow({ cols: 6, rows: 5, nodes: [
+    { id: 'd', c: 0, r: 0, k: 'src', t: 'Donor at the counter\ncash / cheque / UPI' },
+    { id: 'p', c: 0, r: 1, k: 'src', t: 'Paytm QR payments\n(Paytm report)' },
+    { id: 'b', c: 0, r: 2, k: 'src', t: 'Puja / venue booking\nadvance & balance' },
+    { id: 'x', c: 0, r: 4, k: 'src', t: 'Bills to pay\nelectricity, samagri, salary' },
+    { id: 'o', c: 0, r: 3, k: 'src', t: 'Bank statement, box,\ninterest, cash deposit' },
+    { id: 'nd', c: 1, r: 0, t: '🙏 New Donation\nmobile → donor details' },
+    { id: 'pr', c: 1, r: 1, t: '📲 Receipts from Paytm\nupload → tick → issue' },
+    { id: 'bk', c: 1, r: 2, t: '📅 Booking Calendar\nslot → booking → pay' },
+    { id: 'pv', c: 1, r: 4, t: '💸 Expenses / Vouchers\nhead, paid to, bill no.' },
+    { id: 'ac', c: 1, r: 3, t: '📒 Accounts · 🏦 Tally\nincome, Cash ↔ Bank' },
+    { id: 'rc', c: 2, r: 1, k: 'doc', t: '🧾 Receipt – next number\nPrint · WhatsApp · Email' },
+    { id: 'ap', c: 2, r: 4, k: 'check', t: '✅ Approval\nif cashier voucher > limit' },
+    { id: 'vo', c: 3, r: 4, k: 'doc', t: '🖨 Payment voucher\nsigned + bill attached' },
+    { id: 'lg', c: 3, r: 2, k: 'store', t: '📒 Ledger: Cash & Bank\none record of everything' },
+    { id: 'rp', c: 4, r: 1, t: '📈 Reports\nCash Book · R&P · I&E' },
+    { id: 'ye', c: 4, r: 3, k: 'check', t: '📅 Year-end reminders\n31 March cash, CA dates' },
+    { id: 'au', c: 5, r: 2, k: 'out', t: 'Trustees · Auditor · CA\nprinted / Excel reports' },
+  ], edges: [['d', 'nd'], ['p', 'pr'], ['b', 'bk'], ['x', 'pv'], ['o', 'ac'], ['nd', 'rc'], ['pr', 'rc'], ['bk', 'rc'], ['pv', 'ap'], ['ap', 'vo'], ['rc', 'lg'], ['vo', 'lg'], ['ac', 'lg', '', { late: true }], ['lg', 'rp'], ['lg', 'ye'], ['rp', 'au'], ['ye', 'au']] });
+
+  const FLOW_DATA = () => flow({ cols: 5, rows: 4, nodes: [
+    { id: 'c1', c: 0, r: 0, t: '💻 Counter computer\napp + encrypted copy' },
+    { id: 'c2', c: 0, r: 1, t: '📱 Phones\napp + encrypted copy' },
+    { id: 'c3', c: 0, r: 2, t: '💻 Office / home laptop\napp + encrypted copy' },
+    { id: 'pw', c: 2, r: 0, k: 'check', t: '🔑 Only user passwords\nunlock the data' },
+    { id: 'cl', c: 2, r: 1, k: 'store', t: '☁️ Cloud – Supabase or\nprivate GitHub (encrypted)' },
+    { id: 'nw', c: 4, r: 1, k: 'src', t: 'New phone / computer\njoins with link code' },
+    { id: 'hs', c: 3, r: 2, k: 'store', t: 'History\nevery save kept (GitHub)' },
+    { id: 'bf', c: 0, r: 3, k: 'doc', t: '💾 Backup file\ndownload every week' },
+    { id: 'pd', c: 1, r: 3, k: 'out', t: 'Pen drive /\nGoogle Drive / email' },
+    { id: 'rs', c: 2, r: 3, t: '♻ Restore\non any device if needed' },
+  ], edges: [['c1', 'cl', '', { both: true }], ['c2', 'cl', 'sync both ways, ~20 s', { both: true }], ['c3', 'cl', '', { both: true }], ['cl', 'pw', '', { dash: true }],
+    ['nw', 'cl', 'link code', { color: '#b3001b' }], ['cl', 'hs', '', { dash: true }], ['c3', 'bf', '💾 Backup screen'], ['bf', 'pd'], ['pd', 'rs']] });
+
+  const FLOW_FIX = () => flow({ cols: 5, rows: 2, nodes: [
+    { id: 'w', c: 0, r: 0, k: 'src', t: 'Mistake noticed\nwrong receipt / entry' },
+    { id: 'r', c: 1, r: 0, t: 'Cancel / Void / Edit\nwith a reason' },
+    { id: 'q', c: 2, r: 0, k: 'check', t: '✅ Second administrator\napproves or rejects' },
+    { id: 'y', c: 3, r: 0, k: 'doc', t: 'Change made\nrecord kept as cancelled' },
+    { id: 'n', c: 3, r: 1, k: 'out', t: 'Rejected\nnothing changes' },
+    { id: 'a', c: 4, r: 0, k: 'store', t: '🕵️ Audit Log\nwho, what, when' },
+    { id: 'z', c: 1, r: 1, k: 'doc', t: 'Issue a fresh receipt\n(new number)' },
+  ], edges: [['w', 'r'], ['r', 'q'], ['q', 'y', 'yes'], ['q', 'n', 'no'], ['y', 'a'], ['r', 'z', 'if a receipt was wrong']] });
+
   const SECTIONS = [
+    { id: 'flow', icon: '🗺️', title: 'How the software works – flow diagrams', roles: ALL, body: () => `
+      <h4>1. Money in, money out, and the reports</h4>${FLOW_MONEY()}
+      <ol class="small"><li>Every rupee received gets a <b>receipt</b> (counter, Paytm or booking) – the number is given by the app and never repeats.</li>
+        <li>Every payment gets a <b>payment voucher</b>; a cashier's voucher above the limit waits for approval.</li>
+        <li>Bank statements, the donation box, interest and cash deposits are entered in <b>Accounts</b> / <b>Bank–Paytm Tally</b>.</li>
+        <li>All of it lands in one <b>ledger</b> (cash and bank), from which the <b>reports</b> and the <b>year-end reminders</b> are made for the trustees, auditor and CA.</li></ol>
+      <h4>2. Where the data is kept – sync and backups</h4>${FLOW_DATA()}
+      <ul class="small"><li>Each device keeps its own <b>encrypted</b> copy, so work continues during a short internet cut.</li>
+        <li>With Cloud Sync, all devices share one copy within about 20 seconds; receipt numbers are checked with the cloud before they are given.</li>
+        <li>Download a <b>backup file</b> every week (💾 Backup) and keep it on a pen drive / Google Drive – it can be restored on any device.</li></ul>
+      <h4>3. Correcting a mistake</h4>${FLOW_FIX()}
+      <p class="small">Nothing is ever deleted: a cancelled receipt or voided entry stays visible with its reason, and every step is in the Audit Log.</p>
+      ${legend()}` },
     { id: 'start', icon: '🚀', title: 'Getting started – signing in and moving around', roles: ALL, body: `
       <ol>
         <li>Open the app: <b>https://susheelbhat2011.github.io/mandir-app/</b> (or the app icon – see below).</li>
@@ -188,9 +269,10 @@ const Help = (() => {
       <div id="hp-body" class="help"></div>`;
     const render = () => {
       const q = $('#hp-q').value.trim().toLowerCase(); roleOnly = $('#hp-role').checked;
-      const list = SECTIONS.filter(s => (!roleOnly || role === 'admin' || s.roles.includes(role)) && (!q || (s.title + ' ' + s.body.replace(/<[^>]+>/g, ' ')).toLowerCase().includes(q)));
+      const body = (s) => typeof s.body === 'function' ? s.body() : s.body;
+      const list = SECTIONS.filter(s => (!roleOnly || role === 'admin' || s.roles.includes(role)) && (!q || (s.title + ' ' + body(s).replace(/<[^>]+>/g, ' ')).toLowerCase().includes(q)));
       $('#hp-toc').innerHTML = list.map(s => `<a href="#" data-to="${s.id}" style="margin-right:12px;white-space:nowrap">${s.icon} ${esc(s.title.split(' – ')[0])}</a>`).join('') || '';
-      $('#hp-body').innerHTML = list.map(s => `<details class="card" id="hp-${s.id}" ${q || list.length === 1 ? 'open' : ''}><summary><b style="font-size:16px">${s.icon} ${esc(s.title)}</b></summary><div class="help-body">${s.body}</div></details>`).join('')
+      $('#hp-body').innerHTML = list.map(s => `<details class="card" id="hp-${s.id}" ${q || list.length === 1 ? 'open' : ''}><summary><b style="font-size:16px">${s.icon} ${esc(s.title)}</b></summary><div class="help-body">${body(s)}</div></details>`).join('')
         || '<div class="card muted">Nothing found. Try another word, or untick “Only what my role uses”.</div>';
     };
     render();
@@ -198,7 +280,7 @@ const Help = (() => {
     $('#hp-toc').onclick = (e) => { const id = e.target.dataset.to; if (!id) return; e.preventDefault(); const d = $('#hp-' + id); d.open = true; d.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
     $('#hp-print').onclick = () => {
       const a = $('#print-area'); a.className = 'report help';
-      a.innerHTML = `<h2>${esc(Store.db.settings.trustName)} – how to use the software</h2>` + SECTIONS.filter(s => !roleOnly || role === 'admin' || s.roles.includes(role)).map(s => `<h3>${s.icon} ${esc(s.title)}</h3>${s.body}`).join('');
+      a.innerHTML = `<h2>${esc(Store.db.settings.trustName)} – how to use the software</h2>` + SECTIONS.filter(s => !roleOnly || role === 'admin' || s.roles.includes(role)).map(s => `<h3>${s.icon} ${esc(s.title)}</h3>${typeof s.body === 'function' ? s.body() : s.body}`).join('');
       window.print();
     };
   }
@@ -207,5 +289,5 @@ const Help = (() => {
     try { const k = 'sgsmt-help-' + Store.session.username; if (localStorage.getItem(k)) return; localStorage.setItem(k, '1'); } catch (e) { return; }
     setTimeout(() => U.toast('New here? Click ❓ Help (top right) to see how everything works.', 'ok'), 4000);
   }
-  return { view, firstTip, SECTIONS };
+  return { view, firstTip, SECTIONS, flowDiagrams: () => SECTIONS[0].body() };
 })();

@@ -228,3 +228,9 @@ label.chk{font-weight:400;display:flex;gap:8px;align-items:flex-start}label.chk 
 .help-body h4{margin:12px 0 4px}
 .help-tip{background:#fff8e1;border-left:4px solid #e0a100;padding:8px 10px;border-radius:4px;margin:8px 0}
 #print-area.help table{border-collapse:collapse;width:100%}
+
+.flow{overflow-x:auto;margin:8px 0 6px;padding:6px;background:#fff;border:1px solid #eee;border-radius:8px}
+.flow svg{display:block;margin:0 auto;min-width:640px}
+.flow-legend{display:flex;flex-wrap:wrap;gap:14px;margin-top:8px}
+.flow-legend i{display:inline-block;width:14px;height:12px;border:1.4px solid;border-radius:3px;margin-right:5px;vertical-align:-1px}
+@media print{.flow{border:none;page-break-inside:avoid}.flow svg{min-width:0}#print-area.help h3{page-break-after:avoid}}
