@@ -57,6 +57,8 @@ const CloudView = (() => {
         <div class="kpi"><div class="label">Last synced</div><div class="value" style="font-size:20px">${esc(ago(st.at))}</div><div class="sub">checks every 20 seconds while the app is open</div></div>
         <div class="kpi ${st.pending ? 'alert' : 'good'}"><div class="label">Changes waiting to upload</div><div class="value">${st.pending}</div><div class="sub">${st.pending ? 'will upload when the internet is back' : 'nothing pending'}</div></div>
         <div class="kpi"><div class="label">Cloud version</div><div class="value">${st.rev}</div><div class="sub small">${st.kind === 'github' ? '🐙 ' : ''}${esc(st.url.replace(/^https:\/\//, ''))}</div></div></div>
+      ${admin && st.kind === 'supabase' && !s.supaScript2 ? `<div class="warnbox"><b>One-time update for Supabase (2 minutes):</b> the cloud script now keeps fewer old copies, so the free 500 MB limit is never reached.
+        <ol style="margin:6px 0 6px 18px"><li><button class="btn sm" id="cl-copysql2">📋 Copy setup script</button></li><li>Supabase → <b>SQL Editor → New query</b> → paste → <b>Run</b> (your data is not touched).</li><li><button class="btn sm" id="cl-sqldone">✔ Done</button></li></ol></div>` : ''}
       <div class="card"><button class="btn primary" id="cl-sync">⟳ Sync now</button> <button class="btn" id="cl-relink">🔑 Update token / link code</button>
         ${st.renumbered.length ? `<div class="warnbox" style="margin-top:10px">Numbers changed because two devices issued the same number at the same moment: ${st.renumbered.map(r => esc(r.from + ' → ' + r.to)).join(', ')}</div>` : ''}</div>
       ${admin ? `<div class="card"><h3>📲 Add another device</h3>
@@ -67,6 +69,8 @@ const CloudView = (() => {
         <label style="font-weight:400;display:flex;gap:8px;align-items:flex-start"><input type="checkbox" id="cl-off" style="width:auto;margin-top:3px" ${s.cloudAllowOffline ? 'checked' : ''}> <span><b>Allow issuing receipts / bookings while offline</b><br><span class="small muted">Off (recommended): a receipt is numbered only after checking the cloud, so two devices can never print the same number. On: work continues offline, but if another device used the same number meanwhile, this device's receipt gets the next free number when it syncs (shown in the Audit Log).</span></span></label></div>
       <div class="card"><h3>Disconnect this device</h3><p class="small">Stops syncing on this device only. Its data stays here; the cloud and the other devices are not affected.</p><button class="btn danger" id="cl-disc">Disconnect this device</button></div>`
         : '<p class="small muted">Only the administrator can add devices or change cloud settings.</p>'}`;
+    $('#cl-copysql2') && ($('#cl-copysql2').onclick = async () => { try { const t = await (await fetch('supabase/setup.sql', { cache: 'no-store' })).text(); await navigator.clipboard.writeText(t); toast('Copied – paste it in the Supabase SQL editor and click Run', 'ok'); } catch (e) { window.open('supabase/setup.sql', '_blank'); } });
+    $('#cl-sqldone') && ($('#cl-sqldone').onclick = async () => { s.supaScript2 = true; await Store.commit('CLOUD_SCRIPT_V2', 'Supabase script updated'); view(el); });
     $('#cl-sync').onclick = async () => { try { const r = await C().sync({ force: true }); toast(r.applied || r.pushed ? 'Synced' : 'Already up to date', 'ok'); } catch (e) { toast(e.message, 'bad'); } App.route(); };
     $('#cl-code') && ($('#cl-code').onclick = showCode);
     $('#cl-relink').onclick = () => {

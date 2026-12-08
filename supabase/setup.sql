@@ -1,5 +1,6 @@
 -- Shree Gauri Shankar Mandir Trust app – cloud sync storage (Supabase / PostgreSQL)
--- Run this ONCE in Supabase: Project → SQL Editor → New query → paste → Run.
+-- Run this in Supabase: Project → SQL Editor → New query → paste → Run. Safe to run again (it updates the functions and keeps the data).
+-- Version 2 (Dec 2026): history keeps the last 30 saves + one copy per day for 30 days, so the free 500 MB plan does not fill up.
 --
 -- The cloud keeps only ENCRYPTED data. It cannot read donors, receipts or accounts: the key is
 -- unlocked only by the users' passwords on their own devices. The table is closed to direct access;
@@ -15,7 +16,7 @@ create table if not exists public.sgsmt_vault (
   updated_at  timestamptz not null default now(),
   updated_by  text
 );
-create table if not exists public.sgsmt_vault_history (   -- previous versions, kept 60 days, for recovery
+create table if not exists public.sgsmt_vault_history (   -- previous versions for recovery: last 30 saves + one per day for 30 days
   id bigint generated always as identity primary key,
   vault_id text not null, rev bigint not null, auth jsonb, data jsonb, saved_at timestamptz not null default now(), saved_by text
 );
@@ -51,6 +52,16 @@ begin
   return jsonb_build_object('rev', v.rev, 'auth', v.auth, 'data', v.data, 'updated_at', v.updated_at, 'updated_by', v.updated_by);
 end $$;
 
+-- history clean-up: keep the last 30 saves, plus the last save of each day for 30 days
+create or replace function public.sgsmt_prune(p_id text) returns void
+  language sql security definer set search_path = public, pg_catalog as $$
+  delete from sgsmt_vault_history h where h.vault_id = p_id
+    and h.rev < (select coalesce(max(rev), 0) - 30 from sgsmt_vault_history where vault_id = p_id)
+    and (h.saved_at < now() - interval '30 days'
+         or exists (select 1 from sgsmt_vault_history h2 where h2.vault_id = h.vault_id and h2.rev > h.rev
+                    and (h2.saved_at at time zone 'Asia/Kolkata')::date = (h.saved_at at time zone 'Asia/Kolkata')::date));
+$$;
+
 -- write with compare-and-swap: succeeds only if the cloud is still at p_expected
 create or replace function public.sgsmt_vault_put(p_id text, p_token text, p_expected bigint, p_auth jsonb, p_data jsonb, p_by text)
   returns jsonb language plpgsql security definer set search_path = public, pg_catalog as $$
@@ -60,16 +71,19 @@ begin
   if not found or v.write_hash <> sgsmt_hash(p_token) then raise exception 'access denied'; end if;
   if v.rev <> p_expected then return jsonb_build_object('conflict', true, 'rev', v.rev); end if;
   insert into sgsmt_vault_history (vault_id, rev, auth, data, saved_by) values (v.id, v.rev, v.auth, v.data, v.updated_by);
-  delete from sgsmt_vault_history where vault_id = v.id and saved_at < now() - interval '60 days'
-    and rev < (select coalesce(max(rev), 0) - 50 from sgsmt_vault_history where vault_id = v.id);
+  perform sgsmt_prune(v.id);
   update sgsmt_vault set rev = v.rev + 1, auth = p_auth, data = p_data, updated_at = now(), updated_by = p_by where id = p_id;
   return jsonb_build_object('rev', v.rev + 1);
 end $$;
 
 revoke all on function public.sgsmt_hash(text) from public, anon, authenticated;
+revoke all on function public.sgsmt_prune(text) from public, anon, authenticated;
 revoke all on function public.sgsmt_vault_create(text, text, jsonb, jsonb, text) from public;
 revoke all on function public.sgsmt_vault_get(text, text, bigint) from public;
 revoke all on function public.sgsmt_vault_put(text, text, bigint, jsonb, jsonb, text) from public;
 grant execute on function public.sgsmt_vault_create(text, text, jsonb, jsonb, text) to anon, authenticated;
 grant execute on function public.sgsmt_vault_get(text, text, bigint) to anon, authenticated;
 grant execute on function public.sgsmt_vault_put(text, text, bigint, jsonb, jsonb, text) to anon, authenticated;
+
+-- one-time clean-up of history saved by version 1 of this script
+select public.sgsmt_prune(id) from public.sgsmt_vault;
