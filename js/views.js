@@ -733,12 +733,18 @@ const V = (() => {
   }
 
   // ================= REPORTS =================
+  /** every report, and the two analysis screens – access can be set per user (Users → Report access) */
+  const reportKinds = () => [['ie', 'Income & Expenditure (Profit & Loss)'], ...Finance.KINDS, ['daybook', 'Day book (all entries)'], ['purpose', 'Donations by purpose'], ['mode', 'Donations by payment mode'],
+    ['daily', 'Daily collection summary'], ['donor', 'Donor-wise summary (80G)'], ['dues', 'Booking dues'], ['cheques', 'Pending cheques'], ['mis', 'Donor MIS screen'], ['analysis', 'Expense Analysis screen']];
+  /** report ids this user may open: administrators and users without a setting see all */
+  function reportsFor(u) { const all = reportKinds().map(k => k[0]); if (!u || u.role === 'admin' || !Array.isArray(u.reports)) return all; return all.filter(k => u.reports.includes(k)); }
+  const myReports = () => reportsFor(Store.session && db().users.find(u => u.id === Store.session.userId));
+  const canReport = (k) => myReports().includes(k);
   function reports(el) {
+    const mine = reportKinds().filter(([k]) => k !== 'mis' && k !== 'analysis' && canReport(k));
+    if (!mine.length) return denied(el);
     el.innerHTML = `<div class="card-head"><h2>Reports</h2><div class="spacer"></div><button class="btn" id="rp-csv">Export CSV</button><button class="btn" id="rp-print">Print</button></div>
-      <div class="card"><div class="toolbar"><select id="rp-kind">
-        <option value="ie">Income &amp; Expenditure (Profit &amp; Loss)</option>${Finance.KINDS.map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}<option value="daybook">Day book (all entries)</option>
-        <option value="purpose">Donations by purpose</option><option value="mode">Donations by payment mode</option><option value="daily">Daily collection summary</option>
-        <option value="donor">Donor-wise summary (80G)</option><option value="dues">Booking dues</option><option value="cheques">Pending cheques</option></select>
+      <div class="card"><div class="toolbar"><select id="rp-kind">${mine.map(([k, l]) => `<option value="${k}">${esc(l)}</option>`).join('')}</select>
         ${periodPicker('rp')}</div><div id="rp-out"></div></div>`;
     let table = { head: [], rows: [], title: '' };
     const render = () => {
@@ -956,15 +962,17 @@ const V = (() => {
     if (!can('users')) return denied(el);
     el.innerHTML = `<div class="card-head"><h2>Users</h2><div class="spacer"></div><button class="btn primary" id="us-add">+ Add user</button></div>
       ${secondAdminBox()}
-      <div class="card"><table><tr><th>Name</th><th>User ID</th><th>Role</th><th>Status</th><th></th></tr>
+      <div class="card"><table><tr><th>Name</th><th>User ID</th><th>Role</th><th>Status</th><th>Report access</th><th></th></tr>
       ${db().users.map(u => `<tr><td>${esc(u.name)}</td><td>${esc(u.username)}</td>
         <td><select data-role="${u.id}" ${u.id === Store.session.userId ? 'disabled' : ''}>${Object.keys(ROLES).map(r => `<option value="${r}" ${u.role === r ? 'selected' : ''}>${r}</option>`).join('')}</select></td>
         <td>${u.active ? '<span class="badge ok">Active</span>' : '<span class="badge bad">Disabled</span>'}${u.mustChange ? ' <span class="badge warn">must change password</span>' : ''}</td>
+        <td class="nowrap">${u.role === 'admin' ? '<span class="small muted">All (administrator)</span>' : `${(() => { const n = reportsFor(u).length, t = reportKinds().length; return n === t ? '<span class="badge ok">All</span>' : n ? `<span class="badge info">${n} of ${t}</span>` : '<span class="badge bad">None</span>'; })()} <button class="btn sm" data-rep="${u.id}">Change</button>`}</td>
         <td class="nowrap"><button class="btn sm" data-reset="${u.id}">Reset password</button> ${u.id !== Store.session.userId ? `<button class="btn sm ${u.active ? 'danger' : ''}" data-active="${u.id}">${u.active ? 'Disable' : 'Enable'}</button>` : ''}</td></tr>`).join('')}</table>
       <p class="small muted">${Object.entries(ROLES).map(([k, v]) => `<b>${k}</b>: ${esc(v.split('– ')[1])}`).join(' · ')}</p>
-      <p class="small muted">Users are stored on this device. To use the same users and data on another computer, take a backup here and restore it there.</p></div>`;
+      <p class="small muted">${Store.cloud.enabled ? 'Users are shared with every device connected to the cloud.' : 'Users are stored on this device. Connect Cloud Sync to use the same users on other computers and phones.'} Report access decides which reports (and the Donor MIS / Expense Analysis screens) each user can open.</p></div>`;
     $('#us-add').onclick = () => addUserForm({}, () => users(el));
     $('#us-2nd') && ($('#us-2nd').onclick = () => secondAdmin(() => users(el)));
+    el.querySelectorAll('[data-rep]').forEach(b => b.onclick = () => reportAccess(db().users.find(x => x.id === b.dataset.rep), () => users(el)));
     el.querySelectorAll('[data-reset]').forEach(b => b.onclick = () => {
       const u = db().users.find(x => x.id === b.dataset.reset);
       const m = modal(`<h3>Reset password – ${esc(u.name)}</h3><form id="rp-form"><label>New temporary password<input name="password" type="text" required minlength="8"></label><div class="row" style="justify-content:flex-end"><button class="btn primary">Reset</button></div></form>`);
@@ -972,6 +980,24 @@ const V = (() => {
     });
     el.querySelectorAll('[data-active]').forEach(b => b.onclick = async () => { const u = db().users.find(x => x.id === b.dataset.active); try { await Store.setUserActive(u.id, !u.active); users(el); } catch (er) { toast(er.message, 'bad'); } });
     el.querySelectorAll('[data-role]').forEach(s => s.onchange = async () => { try { await Store.setUserRole(s.dataset.role, s.value); toast('Role updated', 'ok'); } catch (er) { toast(er.message, 'bad'); } users(el); });
+  }
+  /** choose the reports one user may open */
+  function reportAccess(u, done) {
+    const cur = reportsFor(u), all = reportKinds();
+    const mode = cur.length === all.length ? 'all' : cur.length ? 'some' : 'none';
+    const m = modal(`<h3>Report access – ${esc(u.name)} (${esc(u.username)})</h3><form id="ra-form">
+      <div class="row" style="gap:16px;flex-wrap:wrap">${[['all', 'All reports'], ['some', 'Only the reports ticked below'], ['none', 'No reports']].map(([v, l]) => `<label class="chk"><input type="radio" name="mode" value="${v}" ${mode === v ? 'checked' : ''} style="width:auto"> ${l}</label>`).join('')}</div>
+      <div id="ra-list" class="grid g2" style="margin-top:10px">${all.map(([k, l]) => `<label class="chk" style="font-weight:400"><input type="checkbox" name="r" value="${k}" ${cur.includes(k) ? 'checked' : ''} style="width:auto"> ${esc(l)}</label>`).join('')}</div>
+      <div class="row" style="justify-content:flex-end;margin-top:10px"><button class="btn primary">Save</button></div></form>`);
+    const f = $('#ra-form'), sync = () => { const md = f.querySelector('[name=mode]:checked').value; f.querySelectorAll('[name=r]').forEach(c => { if (md === 'all') c.checked = true; if (md === 'none') c.checked = false; }); };
+    f.onchange = (e) => { if (e.target.name === 'r') f.querySelector('[name=mode][value=some]').checked = true; sync(); }; sync();
+    f.onsubmit = async (e) => {
+      e.preventDefault(); const md = f.querySelector('[name=mode]:checked').value, picked = [...f.querySelectorAll('[name=r]:checked')].map(c => c.value);
+      const rec = db().users.find(x => x.id === u.id);
+      rec.reports = md === 'all' ? null : md === 'none' ? [] : picked;
+      await Store.commit('USER_REPORTS', `${u.username}: ${md === 'all' ? 'all reports' : md === 'none' ? 'no reports' : picked.length + ' reports – ' + picked.join(', ')}`);
+      U.markClean($('#modal-body')); m.close(); toast('Report access saved', 'ok'); done();
+    };
   }
   function changePassword(force) {
     const m = modal(`<h3>${force ? 'Please set your own password' : 'Change my password'}</h3><form id="cp-form">
@@ -1026,6 +1052,6 @@ const V = (() => {
   function denied(el) { el.innerHTML = '<div class="card"><h3>Not allowed</h3><p>Your role does not have access to this screen.</p></div>'; }
 
   return { dashboard, donate, receipts, devotees, accounts, importView, reports, settings, users, backup, audit, changePassword, denied,
-    readTable, normalizeDevotees, normPerson, composeName, composeAddress, personFields, fillPerson, ledger, balances, activeDonations, realizedDonations, accountOf, periodPicker, wirePeriod, reportTable, txnForm,
+    readTable, reportsFor, canReport, reportKinds, normalizeDevotees, normPerson, composeName, composeAddress, personFields, fillPerson, ledger, balances, activeDonations, realizedDonations, accountOf, periodPicker, wirePeriod, reportTable, txnForm,
     findDevotee, upsertDevotee, bookingFinance, showReceipt, opts };
 })();

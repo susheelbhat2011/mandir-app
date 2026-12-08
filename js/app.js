@@ -39,7 +39,7 @@ const App = (() => {
     navIdx = history.state.idx;
     $('#backbar').classList.toggle('hidden', name === 'dashboard' && !qs);
     const el = $('#view'); el.onclick = null; curHash = location.hash;
-    try { ROUTES[name](el, params); }
+    try { if (['reports', 'mis', 'analysis'].includes(name) && !(name === 'reports' ? V.reportKinds().some(([k]) => k !== 'mis' && k !== 'analysis' && V.canReport(k)) : V.canReport(name))) V.denied(el); else ROUTES[name](el, params); }
     catch (e) { console.error(e); el.innerHTML = `<div class="card"><h3>Something went wrong</h3><p class="error">${U.esc(e.message)}</p></div>`; }
     if (name === 'donate' && params.mobile) { const m = $('#f-mobile'); if (m) { m.value = params.mobile; m.dispatchEvent(new Event('input')); } }
     window.scrollTo(0, 0);
@@ -48,6 +48,7 @@ const App = (() => {
   }
   /** count badges on menu items that need attention */
   function navBadges() {
+    if (Store.db && Store.session) reportMenu();
     const ap = $('#sidebar a[data-route="approvals"]');
     if (ap && Store.db) { const n = Approvals.pendingCount(); let b = ap.querySelector('.nbadge'); if (!n) { if (b) b.remove(); } else { if (!b) { b = document.createElement('span'); b.className = 'nbadge'; ap.appendChild(b); } b.textContent = n; } }
     const ye = $('#sidebar a[data-route="yearend"]');
@@ -68,11 +69,18 @@ const App = (() => {
     document.title = s.trustName + ' – Donations & Accounts';
   }
 
+  /** hide the report screens this user may not open */
+  function reportMenu() {
+    const r = $('#sidebar a[data-route="reports"]'), m = $('#sidebar a[data-route="mis"]'), x = $('#sidebar a[data-route="analysis"]');
+    if (r) r.classList.toggle('hidden', !V.reportKinds().some(([k]) => k !== 'mis' && k !== 'analysis' && V.canReport(k)));
+    if (m) m.classList.toggle('hidden', !V.canReport('mis')); if (x) x.classList.toggle('hidden', !V.canReport('analysis'));
+  }
   function enterApp() {
     const s = Store.session;
     $('#auth-screen').classList.add('hidden'); $('#app').classList.remove('hidden');
     $('#user-chip').textContent = `${s.name} · ${s.role}`; $('#user-chip').title = 'My sign-in: passcode, remember user ID, password'; $('#user-chip').style.cursor = 'pointer';
     $$('#sidebar a[data-perm]').forEach(a => a.classList.toggle('hidden', !can(a.dataset.perm)));
+    reportMenu();
     try { const n = V.normalizeDevotees(); if (n) Store.commit('MIGRATE_DEVOTEES', n + ' records split into title / first / last name and address lines'); } catch (e) { console.error(e); }
     brand(); startIdleTimer(); route(); cloudChip(); startPolling();
     if (s.mustChange) setTimeout(() => V.changePassword(true), 300);
