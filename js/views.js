@@ -71,13 +71,13 @@ const V = (() => {
     const e = [];
     for (const d of realizedDonations()) {
       if ((from && d.date < from) || (to && d.date > to)) continue;
-      e.push({ date: d.date, type: 'income', category: 'Donation – ' + (d.purpose || 'Donation'), description: `${d.receiptNo} · ${d.name}`, amount: d.amount, account: accountOf(d.mode), mode: d.mode, ref: d.chequeNo || d.upiRef || '', src: 'receipt', id: d.id, ts: d.createdAt });
+      e.push({ date: d.date, type: 'income', category: 'Donation – ' + (d.purpose || 'Donation'), description: `${d.receiptNo} · ${d.name}`, doc: d.receiptNo, amount: d.amount, account: accountOf(d.mode), mode: d.mode, ref: d.chequeNo || d.upiRef || '', src: 'receipt', id: d.id, ts: d.createdAt });
     }
     for (const t of db().transactions) {
-      if (t.status === 'void') continue;
+      if (t.status === 'void' || t.status === 'pending') continue; // pending = voucher waiting for approval
       if ((from && t.date < from) || (to && t.date > to)) continue;
       if (t.type === 'contra') { e.push({ date: t.date, type: 'contra', category: t.direction === 'b2c' ? 'Contra – Bank → Cash' : 'Contra – Cash → Bank', description: t.description, amount: t.amount, account: t.direction === 'b2c' ? 'Cash' : 'Bank', direction: t.direction, mode: 'Transfer', ref: t.reference || '', src: 'manual', id: t.id, ts: t.createdAt }); continue; }
-      e.push({ date: t.date, type: t.type, category: t.category, description: t.description + (t.party ? ' · ' + t.party : ''), amount: t.amount, account: accountOf(t.mode), mode: t.mode, ref: t.reference || '', src: t.source === 'import' ? 'import' : 'manual', id: t.id, ts: t.createdAt });
+      e.push({ date: t.date, type: t.type, category: t.category, description: t.description + (t.party ? ' · ' + t.party : ''), doc: t.voucherNo || '', amount: t.amount, account: accountOf(t.mode), mode: t.mode, ref: t.reference || '', src: t.source === 'import' ? 'import' : 'manual', id: t.id, ts: t.createdAt });
     }
     return e.sort((a, b) => a.date.localeCompare(b.date) || (a.ts || 0) - (b.ts || 0));
   }
@@ -139,8 +139,9 @@ const V = (() => {
         ${can('donate') ? '<a class="btn primary" href="#/donate">+ New Donation</a>' : ''}
         <a class="btn" href="#/calendar">Booking Calendar</a></div>
       ${secondAdminBox()}
+      ${Finance.dashboardBox()}
       ${can('accounts') && Categorise.count() ? `<div class="warnbox">🏷️ <b>${Categorise.count()}</b> bank / Paytm entries (${inr(sum(Categorise.pending(), t => t.amount))}) were put under a guessed category. <a href="#/categorise">Tell the app what they are</a> – it takes one click per payee.</div>` : ''}
-      ${daysSinceBackup === null || daysSinceBackup >= 7 ? `<div class="warnbox">💾 ${daysSinceBackup === null ? 'No backup has been taken yet.' : `Last backup was ${daysSinceBackup} days ago.`} Data is stored only in this browser – <a href="#/backup">download a backup now</a> and keep it on a pen-drive / Google Drive.</div>` : ''}
+      ${daysSinceBackup === null || daysSinceBackup >= 7 ? `<div class="warnbox">💾 ${daysSinceBackup === null ? 'No backup has been taken yet.' : `Last backup was ${daysSinceBackup} days ago.`} ${Store.cloud.enabled ? 'The cloud keeps the shared copy, but keep your own copy too' : 'Data is stored only in this browser'} – <a href="#/backup">download a backup now</a> and keep it on a pen-drive / Google Drive.</div>` : ''}
       <div class="kpis">
         ${kpi("Today's Collection", inr(sum(todayD, d => d.amount)), `${todayD.length} receipt(s)`)}
         ${kpi('This Month', inr(sum(monthD, d => d.amount)), `${monthD.length} receipt(s)`)}
@@ -180,6 +181,7 @@ const V = (() => {
     Charts.groupedBars($('#ch-month'), labels, [{ name: 'Income', color: '#257de0', values: inc }, { name: 'Expenses', color: '#f47230', values: exp }]);
     const group = (arr, k) => Object.entries(arr.reduce((a, d) => { a[d[k]] = (a[d[k]] || 0) + d.amount; return a; }, {})).map(([label, value]) => ({ label, value }));
     $('#us-2nd') && ($('#us-2nd').onclick = () => secondAdmin(() => dashboard(el)));
+    Finance.wireDashboard(el, () => dashboard(el));
     Charts.hbars($('#ch-purpose'), group(fyD, 'purpose'), { color: '#257de0' });
     Charts.hbars($('#ch-mode'), group(fyD, 'mode'), { color: '#00b894' });
   }
@@ -540,7 +542,7 @@ const V = (() => {
     if (!can('accounts')) return denied(el);
     const s = S();
     el.innerHTML = `<div class="card-head"><h2>Accounts</h2><div class="spacer"></div>
-      <button class="btn primary" id="ac-inc">+ Income</button><button class="btn primary" id="ac-exp">+ Expense</button><button class="btn" id="ac-contra" title="Cash deposited in bank / cash withdrawn">⇄ Cash ↔ Bank</button>
+      <button class="btn primary" id="ac-inc">+ Income</button><a class="btn primary" href="#/expenses">+ Expense voucher</a><button class="btn" id="ac-contra" title="Cash deposited in bank / cash withdrawn">⇄ Cash ↔ Bank</button>
       <a class="btn" href="#/analysis">📊 Expense comparison</a><a class="btn" href="#/reconcile">🏦 Bank / Paytm tally</a><button class="btn" id="ac-export">Export CSV</button></div>
       <div class="kpis" id="ac-kpis"></div>
       <div class="card"><div class="toolbar">${periodPicker('ac')}
@@ -565,7 +567,7 @@ const V = (() => {
     };
     const per = wirePeriod('ac', render); render();
     ['ac-type', 'ac-acct'].forEach(id => $('#' + id).onchange = render); $('#ac-q').oninput = U.debounce(render, 150);
-    $('#ac-inc').onclick = () => txnForm('income', render); $('#ac-exp').onclick = () => txnForm('expense', render); $('#ac-contra').onclick = () => txnForm('contra', render);
+    $('#ac-inc').onclick = () => txnForm('income', render); $('#ac-contra').onclick = () => txnForm('contra', render);
     $('#ac-body').onclick = async (e) => {
       if (e.target.dataset.edit) return Categorise.editEntry(db().transactions.find(x => x.id === e.target.dataset.edit), render);
       const id = e.target.dataset.void; if (!id) return; const t = db().transactions.find(x => x.id === id);
@@ -734,7 +736,7 @@ const V = (() => {
   function reports(el) {
     el.innerHTML = `<div class="card-head"><h2>Reports</h2><div class="spacer"></div><button class="btn" id="rp-csv">Export CSV</button><button class="btn" id="rp-print">Print</button></div>
       <div class="card"><div class="toolbar"><select id="rp-kind">
-        <option value="ie">Income &amp; Expenditure statement</option><option value="daybook">Day book (all entries)</option>
+        <option value="ie">Income &amp; Expenditure (Profit &amp; Loss)</option>${Finance.KINDS.map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}<option value="daybook">Day book (all entries)</option>
         <option value="purpose">Donations by purpose</option><option value="mode">Donations by payment mode</option><option value="daily">Daily collection summary</option>
         <option value="donor">Donor-wise summary (80G)</option><option value="dues">Booking dues</option><option value="cheques">Pending cheques</option></select>
         ${periodPicker('rp')}</div><div id="rp-out"></div></div>`;
@@ -747,7 +749,8 @@ const V = (() => {
         const inc = groupBy(L.filter(e => e.type === 'income'), e => e.category), exp = groupBy(L.filter(e => e.type === 'expense'), e => e.category);
         const ti = sum(inc, x => x[1]), te = sum(exp, x => x[1]);
         table = { title: 'Income & Expenditure – ' + range, head: ['Head', 'Income', 'Expenditure'], rows: [...inc.map(([c, v]) => [c, v, '']), ['Total Income', ti, ''], ...exp.map(([c, v]) => [c, '', v]), ['Total Expenditure', '', te], [ti - te >= 0 ? 'Excess of Income over Expenditure' : 'Excess of Expenditure over Income', '', Math.abs(round2(ti - te))]] };
-      } else if (k === 'daybook') table = { title: 'Day Book – ' + range, head: ['Date', 'Type', 'Category', 'Description', 'A/c', 'Ref', 'Income', 'Expense'], rows: L.map(e => [fmtDate(e.date), e.type, e.category, e.description, e.account, e.ref, e.type === 'income' ? e.amount : '', e.type === 'expense' ? e.amount : '']) };
+      } else if (Finance.KINDS.some(x => x[0] === k)) table = Finance.report(k, from, to, range);
+      else if (k === 'daybook') table = { title: 'Day Book – ' + range, head: ['Date', 'Type', 'Category', 'Description', 'A/c', 'Ref', 'Income', 'Expense'], rows: L.map(e => [fmtDate(e.date), e.type, e.category, e.description, e.account, e.ref, e.type === 'income' ? e.amount : '', e.type === 'expense' ? e.amount : '']) };
       else if (k === 'purpose' || k === 'mode') { const g = groupBy(activeDonations().filter(inRange), d => d[k]); table = { title: `Donations by ${k} – ${range}`, head: [k === 'mode' ? 'Mode' : 'Purpose', 'Receipts', 'Amount'], rows: [...g.map(([c, v]) => [c, activeDonations().filter(inRange).filter(d => d[k] === c).length, v]), ['Total', '', sum(g, x => x[1])]] }; }
       else if (k === 'daily') { const ds = activeDonations().filter(inRange); const days = [...new Set(ds.map(d => d.date))].sort(); table = { title: 'Daily collection – ' + range, head: ['Date', 'Receipts', 'Cash', 'Non-cash', 'Total'], rows: days.map(dt => { const x = ds.filter(d => d.date === dt), c = sum(x.filter(d => /^cash$/i.test(d.mode)), d => d.amount), t = sum(x, d => d.amount); return [fmtDate(dt), x.length, c, round2(t - c), t]; }) }; }
       else if (k === 'donor') { const ds = activeDonations().filter(inRange); const m = {}; ds.forEach(d => { const o = m[d.mobile] || (m[d.mobile] = { name: d.name, mobile: d.mobile, pan: d.pan, address: d.address, cash: 0, other: 0, n: 0 }); o.n++; if (/^cash$/i.test(d.mode)) o.cash += d.amount; else o.other += d.amount; if (d.pan) o.pan = d.pan; }); table = { title: 'Donor-wise summary – ' + range, head: ['Name', 'Mobile', 'PAN', 'Address', 'Receipts', 'Cash', 'Non-cash', 'Total'], rows: Object.values(m).sort((a, b) => (b.cash + b.other) - (a.cash + a.other)).map(o => [o.name, o.mobile, o.pan || '', o.address || '', o.n, round2(o.cash), round2(o.other), round2(o.cash + o.other)]) }; }

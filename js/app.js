@@ -4,14 +4,14 @@ const App = (() => {
   const { $, $$, toast } = U;
   const PERMS = {
     admin: ['*'],
-    accountant: ['donate', 'void', 'backdate', 'accounts', 'import', 'devotees', 'book', 'block', 'audit'],
-    cashier: ['donate', 'devotees', 'book'],
+    accountant: ['donate', 'expense', 'void', 'backdate', 'accounts', 'import', 'devotees', 'book', 'block', 'audit'],
+    cashier: ['donate', 'expense', 'devotees', 'book'],
     viewer: [],
   };
   function can(p) { const s = Store.session; if (!s) return false; const list = PERMS[s.role] || []; return list.includes('*') || list.includes(p); }
 
   const ROUTES = {
-    dashboard: V.dashboard, donate: V.donate, receipts: V.receipts, devotees: V.devotees, calendar: Bookings.calendar, bookings: Bookings.list, mis: MIS.donors, analysis: MIS.expenses, reconcile: Recon.view, audited: Audited.view, categorise: Categorise.view, cloud: CloudView.view, approvals: Approvals.view, paytm: UpiReceipts.view,
+    dashboard: V.dashboard, donate: V.donate, receipts: V.receipts, devotees: V.devotees, calendar: Bookings.calendar, bookings: Bookings.list, mis: MIS.donors, analysis: MIS.expenses, reconcile: Recon.view, audited: Audited.view, categorise: Categorise.view, cloud: CloudView.view, approvals: Approvals.view, paytm: UpiReceipts.view, expenses: Finance.expenses, yearend: Finance.yearEnd,
     accounts: V.accounts, import: V.importView, reports: V.reports, settings: V.settings, users: V.users, backup: V.backup, audit: V.audit,
   };
 
@@ -50,6 +50,8 @@ const App = (() => {
   function navBadges() {
     const ap = $('#sidebar a[data-route="approvals"]');
     if (ap && Store.db) { const n = Approvals.pendingCount(); let b = ap.querySelector('.nbadge'); if (!n) { if (b) b.remove(); } else { if (!b) { b = document.createElement('span'); b.className = 'nbadge'; ap.appendChild(b); } b.textContent = n; } }
+    const ye = $('#sidebar a[data-route="yearend"]');
+    if (ye && Store.db) { const n = Finance.count(); let b = ye.querySelector('.nbadge'); if (!n) { if (b) b.remove(); } else { if (!b) { b = document.createElement('span'); b.className = 'nbadge'; ye.appendChild(b); } b.textContent = n; } }
     const pt = $('#sidebar a[data-route="paytm"]');
     if (pt && Store.db) { const n = UpiReceipts.count(); let b = pt.querySelector('.nbadge'); if (!n) { if (b) b.remove(); } else { if (!b) { b = document.createElement('span'); b.className = 'nbadge'; pt.appendChild(b); } b.textContent = n; } }
     const a = $('#sidebar a[data-route="categorise"]'); if (!a || !Store.db) return;
@@ -74,6 +76,9 @@ const App = (() => {
     try { const n = V.normalizeDevotees(); if (n) Store.commit('MIGRATE_DEVOTEES', n + ' records split into title / first / last name and address lines'); } catch (e) { console.error(e); }
     brand(); startIdleTimer(); route(); cloudChip(); startPolling();
     if (s.mustChange) setTimeout(() => V.changePassword(true), 300);
+    // year-end / compliance reminders once a day, after any sign-in questions are answered
+    const remind = (n = 0) => { if (!Store.session) return; if (!$('#modal').classList.contains('hidden')) { if (n < 30) setTimeout(() => remind(n + 1), 2000); return; } try { Finance.loginPrompt(); } catch (e) { console.error(e); } };
+    setTimeout(remind, 2500);
   }
 
   // ---- cloud sync ----
