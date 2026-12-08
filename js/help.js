@@ -384,7 +384,7 @@ const Help = (() => {
     el.innerHTML = `<div class="card-head"><h2>🗺️ Flowcharts – how the software works</h2><div class="spacer"></div><button class="btn" id="fc-print">🖨 Print</button></div>
       <div class="card"><div class="fc-tabs" id="fc-tabs">${CHARTS.map(c => `<button class="btn ghost" data-c="${c.id}">${c.icon} ${esc(c.title.split(' – ')[0])}</button>`).join('')}<button class="btn ghost" data-c="all">📚 All charts</button></div></div>
       <div id="fc-body"></div>`;
-    const card = (c) => `<div class="card fc-card"><h3 style="margin-top:0">${c.icon} ${esc(c.title)}</h3><p class="small muted fc-hint">↔ Slide the chart sideways, or turn the phone.</p>${c.draw()}<p class="small">${esc(c.note)}</p>${legend()}</div>`;
+    const card = (c) => `<div class="card fc-card"><h3 style="margin-top:0">${c.icon} ${esc(c.title)}</h3><p class="small muted fc-hint">↔ Slide the chart sideways, or turn the phone.</p>${c.draw()}<p class="small">${esc(c.note)}</p>${legend()}${c.id === 'data' ? `<div class="help">${cloudLinksHelp()}</div>` : ''}</div>`;
     const render = () => {
       $('#fc-tabs').querySelectorAll('button').forEach(b => b.classList.toggle('active', b.dataset.c === shown));
       $('#fc-body').innerHTML = shown === 'all' ? CHARTS.map(card).join('') : card(CHARTS.find(c => c.id === shown));
