@@ -294,3 +294,70 @@ a.btn{text-decoration:none}
 .auth-greet{flex-wrap:wrap}.auth-greet span{white-space:nowrap}
 .auth-g2>label{margin-bottom:10px}
 @media (max-width:880px){.auth-greet{font-size:11px;letter-spacing:.5px}.auth-screen{background:linear-gradient(180deg,#7a0a1c 0,#c8102e 170px,#e9b3a3 240px,#faf7f3 300px)}}
+
+/* ===== Dashboard ===== */
+.dash{display:flex;flex-direction:column;gap:16px}
+.dash .warnbox,.dash .card{margin-bottom:0}
+.dash-alerts{display:flex;flex-direction:column;gap:10px}.dash-alerts:empty{display:none}
+.dash-hero{position:relative;overflow:hidden;border-radius:18px;padding:24px 28px;color:#fff;display:flex;gap:22px;align-items:flex-end;justify-content:space-between;flex-wrap:wrap;
+  background:radial-gradient(90% 140% at 100% 0%,rgba(255,190,90,.25),transparent 55%),linear-gradient(135deg,#6a0919 0%,#a0102a 45%,#d23a1f 100%);box-shadow:0 12px 30px rgba(120,15,30,.18)}
+.dash-hero::after{content:"";position:absolute;right:-120px;top:-150px;width:420px;height:420px;border-radius:50%;border:1px solid rgba(255,255,255,.12);box-shadow:0 0 0 40px rgba(255,255,255,.03),0 0 0 90px rgba(255,255,255,.025);pointer-events:none}
+.dash-hero>*{position:relative;z-index:1}
+.dh-date{font-size:12px;letter-spacing:.8px;text-transform:uppercase;opacity:.8;font-weight:600}
+.dh-hello{font-size:26px;margin:6px 0 14px;letter-spacing:-.3px;color:#fff}
+.dh-today{display:flex;flex-direction:column;gap:2px}
+.dh-label{font-size:12.5px;opacity:.8}
+.dh-amt{font-size:38px;font-weight:700;letter-spacing:-.5px;line-height:1.1;font-variant-numeric:tabular-nums}
+.dh-cnt{font-size:13px;opacity:.85}
+.dh-actions{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end;max-width:560px}
+.dh-act{display:inline-flex;align-items:center;gap:8px;padding:10px 14px;border-radius:11px;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.22);color:#fff;text-decoration:none;font-weight:600;font-size:13.5px;transition:background .15s,transform .15s;white-space:nowrap}
+.dh-act:hover{background:rgba(255,255,255,.22);transform:translateY(-1px)}
+.dh-act span{font-size:16px}
+.dh-act.primary{background:#fff;color:#a0102a;border-color:#fff;box-shadow:0 6px 16px rgba(0,0,0,.18)}
+.dh-act.primary:hover{background:#fff6ef}
+.dh-act.ghost{background:transparent}
+.dh-n{background:#ffd67a;color:#5e0716;border-radius:10px;padding:0 7px;font-size:12px}
+.ds-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
+.ds-card{background:#fff;border:1px solid #ece6e0;border-radius:16px;padding:16px 18px 10px;box-shadow:0 1px 2px rgba(0,0,0,.03);display:flex;flex-direction:column}
+.ds-card header{display:flex;align-items:center;gap:10px;margin-bottom:12px}
+.ds-card header h3{margin:0;font-size:13.5px;flex:1;color:#3a3330}
+.ds-card header a{font-size:12px;text-decoration:none;font-weight:600;white-space:nowrap}
+.ds-ic{width:34px;height:34px;border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:17px;background:var(--tone-bg)}
+.ds-saffron{--tone:#d9622b;--tone-bg:#fff0e6}.ds-green{--tone:#0a7d27;--tone-bg:#e6f5ea}.ds-red{--tone:#c62828;--tone-bg:#fdeaea}.ds-blue{--tone:#1f64c4;--tone-bg:#e8f0fc}.ds-purple{--tone:#6a4ce2;--tone-bg:#efebfc}
+.ds-big{font-size:27px;font-weight:700;letter-spacing:-.4px;color:var(--tone);font-variant-numeric:tabular-nums;line-height:1.15}
+.ds-bigsub{font-size:12px;color:#7a706a;margin:3px 0 10px}
+.ds-rows{border-top:1px solid #f1ece7}
+.ds-row{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:9px 0;border-bottom:1px solid #f4f0ec}
+.ds-row:last-child{border-bottom:0}
+.ds-l{font-size:13px;font-weight:600;color:#3a3330}.ds-s{font-size:11.5px;color:#8a807a;margin-top:1px}
+.ds-v{font-size:15px;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+.ds-row.pos .ds-v{color:#0a7d27}.ds-row.neg .ds-v{color:#c2541b}.ds-row.warn .ds-v{color:#c62828}
+.ds-meter{height:8px;border-radius:6px;background:#e6f5ea;overflow:hidden;margin:0 0 4px}.ds-meter i{display:block;height:100%;background:linear-gradient(90deg,#f2a654,#e05a1f);border-radius:6px}
+.dash-charts{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:14px}
+.dash-lists{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.dash .card{border-radius:16px;border-color:#ece6e0;padding:16px 18px}
+.dash .card-head h3{margin:0}
+.seg{display:inline-flex;background:#f4efeb;border-radius:9px;padding:3px;gap:2px}
+.seg button{border:0;background:transparent;font:inherit;font-size:12px;padding:5px 10px;border-radius:7px;cursor:pointer;color:#6b6460}
+.seg button.on{background:#fff;color:var(--brand);font-weight:700;box-shadow:0 1px 3px rgba(0,0,0,.1)}
+.dl{list-style:none;margin:6px 0 0;padding:0}
+.dl li{display:flex;align-items:center;gap:12px;padding:10px 2px;border-bottom:1px solid #f4f0ec}
+.dl li:last-child{border-bottom:0}
+.dl li.void{opacity:.55}.dl li.void .dl-amt{text-decoration:line-through}
+.dl-av{flex:0 0 36px;height:36px;border-radius:50%;background:linear-gradient(135deg,#ffe2cc,#ffd0c2);color:#a0102a;font-weight:700;font-size:13px;display:flex;align-items:center;justify-content:center}
+.dl-date{flex:0 0 42px;height:44px;border-radius:10px;background:#efebfc;color:#4b33b5;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:10.5px;text-transform:uppercase;line-height:1.1}
+.dl-date b{font-size:17px}
+.dl-main{flex:1;min-width:0}.dl-main b{display:block;font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dl-main span{display:block;font-size:11.5px;color:#857b75;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:1px}
+.dl-amt{font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap;font-size:14px}
+.dl-empty{color:#857b75;font-size:13px;justify-content:center}
+@media (max-width:1250px){.ds-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:900px){.dash-charts,.dash-lists{grid-template-columns:minmax(0,1fr)}.dh-actions{justify-content:flex-start;max-width:none}}
+@media (max-width:600px){
+  .ds-grid{grid-template-columns:minmax(0,1fr)}
+  .dash-hero{padding:18px;border-radius:14px}.dh-hello{font-size:21px;margin-bottom:10px}.dh-amt{font-size:30px}
+  .dh-actions{display:grid;grid-template-columns:1fr 1fr;width:100%}.dh-act{justify-content:flex-start;padding:10px 12px;font-size:13px}
+  .ds-big{font-size:23px}
+}
+@media print{.dash-hero{background:none;color:#000;box-shadow:none}.dh-actions{display:none}}
+.dash .card-head a{text-decoration:none;font-weight:600;font-size:12.5px}

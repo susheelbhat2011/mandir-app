@@ -133,44 +133,67 @@ const V = (() => {
     const newDev = db().devotees.filter(d => U.toISO(new Date(d.createdAt)) >= monthFrom).length;
     const lastB = db().lastBackupAt; const daysSinceBackup = lastB ? Math.floor((Date.now() - lastB) / 864e5) : null;
 
-    const kpi = (label, value, sub, cls = '') => `<div class="kpi ${cls}"><div class="label">${esc(label)}</div><div class="value">${value}</div><div class="sub">${sub}</div></div>`;
-    el.innerHTML = `
-      <div class="card-head"><h2>Dashboard</h2><span class="muted">FY ${esc(curFy)} · ${esc(fmtDate(td))}</span><div class="spacer"></div>
-        ${can('donate') ? '<a class="btn primary" href="#/donate">+ New Donation</a>' : ''}
-        <a class="btn" href="#/calendar">Booking Calendar</a> <a class="btn ghost" href="#/flowcharts" title="Flowcharts of how the software works">🗺️ How it works</a></div>
+    const me = Store.session || {}, hr = new Date().getHours();
+    const greet = hr < 12 ? 'Good morning' : hr < 17 ? 'Good afternoon' : 'Good evening';
+    const longDate = new Date(td + 'T00:00:00').toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+    const todayAmt = sum(todayD, d => d.amount), surplus = fyInc - fyExp, spentRaw = fyInc > 0 ? Math.round(fyExp * 100 / fyInc) : 0, spentPct = Math.min(100, spentRaw);
+    const paytmN = typeof UpiReceipts !== 'undefined' && can('donate') ? UpiReceipts.count() : 0;
+    const initials = (n) => String(n || '?').trim().split(/\s+/).map(w => w[0] || '').join('').slice(0, 2).toUpperCase();
+    const modeIc = { Cash: '💵', Cheque: '🧾', UPI: '📲', 'Bank Transfer': '🏦', Card: '💳', Paytm: '📲' };
+    const stat = (label, value, sub, cls = '') => `<div class="ds-row ${cls}"><div><div class="ds-l">${esc(label)}</div>${sub ? `<div class="ds-s">${sub}</div>` : ''}</div><div class="ds-v">${value}</div></div>`;
+    const group = (ic, tone, title, link, big, bigSub, rows) => `<section class="ds-card ds-${tone}"><header><span class="ds-ic">${ic}</span><h3>${esc(title)}</h3>${link ? `<a href="${link[0]}">${esc(link[1])} →</a>` : ''}</header>
+        <div class="ds-big">${big}</div><div class="ds-bigsub">${bigSub}</div><div class="ds-rows">${rows}</div></section>`;
+    const actions = [
+      can('donate') && ['#/donate', '🙏', 'New Donation', 'primary'],
+      can('expense') && ['#/expenses', '💸', 'Expense voucher'],
+      paytmN && ['#/paytm', '📲', `Paytm receipts <b class="dh-n">${paytmN}</b>`],
+      ['#/calendar', '📅', 'Booking Calendar'],
+      ['#/receipts', '🧾', 'Receipts'],
+      ['#/flowcharts', '🗺️', 'How it works', 'ghost'],
+    ].filter(Boolean);
+    el.innerHTML = `<div class="dash">
+      <section class="dash-hero">
+        <div class="dh-left">
+          <div class="dh-date">${esc(longDate)} · FY ${esc(curFy)}</div>
+          <h2 class="dh-hello">${greet}, ${esc(String(me.name || '').split(' ')[0] || 'Namaste')} <span aria-hidden="true">🙏</span></h2>
+          <div class="dh-today"><span class="dh-label">Today's collection</span><span class="dh-amt">${inr(todayAmt)}</span><span class="dh-cnt">${todayD.length} receipt${todayD.length === 1 ? '' : 's'}${upcoming.filter(b => b.date === td).length ? ` · ${upcoming.filter(b => b.date === td).length} booking(s) today` : ''}</span></div>
+        </div>
+        <nav class="dh-actions" aria-label="Quick actions">${actions.map(([h, ic, t, k]) => `<a class="dh-act ${k || ''}" href="${h}"><span>${ic}</span>${t}</a>`).join('')}</nav>
+      </section>
+      <div class="dash-alerts">
       ${secondAdminBox()}
       ${Finance.dashboardBox()}
       ${can('accounts') && Categorise.count() ? `<div class="warnbox">🏷️ <b>${Categorise.count()}</b> bank / Paytm entries (${inr(sum(Categorise.pending(), t => t.amount))}) were put under a guessed category. <a href="#/categorise">Tell the app what they are</a> – it takes one click per payee.</div>` : ''}
       ${daysSinceBackup === null || daysSinceBackup >= 7 ? `<div class="warnbox">💾 ${daysSinceBackup === null ? 'No backup has been taken yet.' : `Last backup was ${daysSinceBackup} days ago.`} ${Store.cloud.enabled ? 'The cloud keeps the shared copy, but keep your own copy too' : 'Data is stored only in this browser'} – <a href="#/backup">download a backup now</a> and keep it on a pen-drive / Google Drive.</div>` : ''}
-      <div class="kpis">
-        ${kpi("Today's Collection", inr(sum(todayD, d => d.amount)), `${todayD.length} receipt(s)`)}
-        ${kpi('This Month', inr(sum(monthD, d => d.amount)), `${monthD.length} receipt(s)`)}
-        ${kpi('Donations – FY ' + curFy, inr(sum(fyD, d => d.amount)), `${fyD.length} receipts · ${new Set(fyD.map(d => d.mobile)).size} donors`)}
-        ${kpi('Total Income (FY)', inr(fyInc), 'Realised donations + other income', 'good')}
-        ${kpi('Total Expenses (FY)', inr(fyExp), `${fyL.filter(e => e.type === 'expense').length} entries`, 'alert')}
-        ${kpi('Surplus / (Deficit) FY', inr(fyInc - fyExp), fyInc - fyExp >= 0 ? 'Income exceeds expenses' : 'Expenses exceed income', fyInc - fyExp >= 0 ? 'good' : 'alert')}
-        ${kpi('Cash in Hand', inr(bal.cash), 'Opening balance + cash entries')}
-        ${kpi('Bank Balance', inr(bal.bank), 'Excludes uncleared cheques')}
-        ${kpi('Pending Cheques', inr(sum(pendCheques, d => d.amount)), `${pendCheques.length} awaiting clearance`, pendCheques.length ? 'alert' : '')}
-        ${kpi('Members / Devotees', db().devotees.length.toLocaleString('en-IN'), `${newDev} new this month`)}
-        ${kpi('Bookings – next 30 days', upcoming.length, `${upcoming.filter(b => b.date === td).length} today`)}
-        ${kpi('Booking Dues Pending', inr(sum(dues, x => x.f.pending)), `${dues.length} booking(s) with balance`, dues.length ? 'alert' : '')}
       </div>
-      <div class="grid g2">
-        <div class="card"><h3>Income vs Expenses – FY ${esc(curFy)}</h3><div class="chart" id="ch-month"></div></div>
-        <div class="card"><h3>Donations by Purpose (FY)</h3><div id="ch-purpose"></div><h3 style="margin-top:16px">Donations by Mode (FY)</h3><div id="ch-mode"></div></div>
+      <div class="ds-grid">
+        ${group('🙏', 'saffron', 'Collections', ['#/receipts', 'Receipts'], inr(sum(monthD, d => d.amount)), `This month · ${monthD.length} receipt${monthD.length === 1 ? '' : 's'}`,
+          stat('Today', inr(todayAmt), `${todayD.length} receipt(s)`) + stat('Financial year ' + curFy, inr(sum(fyD, d => d.amount)), `${fyD.length} receipts · ${new Set(fyD.map(d => d.mobile)).size} donors`))}
+        ${group('📊', surplus >= 0 ? 'green' : 'red', 'Income & expenses', ['#/reports', 'Reports'], inr(Math.abs(surplus)), `${surplus >= 0 ? 'Surplus' : 'Deficit'} this year · ${fyInc > 0 ? `expenses are ${spentRaw}% of income` : 'no income yet'}`,
+          `<div class="ds-meter" title="Expenses as a share of income"><i style="width:${spentPct}%"></i></div>` + stat('Income', inr(fyInc), 'Realised donations + other income', 'pos') + stat('Expenses', inr(fyExp), `${fyL.filter(e => e.type === 'expense').length} entries`, 'neg'))}
+        ${group('🏦', 'blue', 'Cash & bank', ['#/accounts', 'Accounts'], inr(bal.cash + bal.bank), 'Total cash and bank today',
+          stat('Cash in hand', inr(bal.cash), 'Opening balance + cash entries') + stat('Bank balance', inr(bal.bank), 'Excludes uncleared cheques') + stat('Pending cheques', inr(sum(pendCheques, d => d.amount)), `${pendCheques.length} awaiting clearance`, pendCheques.length ? 'warn' : ''))}
+        ${group('📅', 'purple', 'Devotees & bookings', ['#/bookings', 'Bookings'], db().devotees.length.toLocaleString('en-IN'), `Members / devotees · ${newDev} new this month`,
+          stat('Bookings – next 30 days', String(upcoming.length), `${upcoming.filter(b => b.date === td).length} today`) + stat('Booking dues pending', inr(sum(dues, x => x.f.pending)), `${dues.length} booking(s) with balance`, dues.length ? 'warn' : ''))}
       </div>
-      <div class="grid g2">
-        <div class="card"><div class="card-head"><h3>Recent Receipts</h3><div class="spacer"></div><a href="#/receipts">All receipts →</a></div>
-          <div class="table-wrap"><table><thead><tr><th>Receipt</th><th>Date</th><th>Name</th><th>Mode</th><th class="num">Amount</th></tr></thead><tbody>
-          ${db().donations.slice(-8).reverse().map(d => `<tr class="${d.status === 'void' ? 'void' : ''}"><td>${esc(d.receiptNo)}</td><td class="nowrap">${esc(fmtDate(d.date))}</td><td>${esc(d.name)}</td><td>${esc(d.mode)}</td><td class="num">${inr(d.amount)}</td></tr>`).join('') || '<tr><td colspan="5" class="muted">No receipts yet.</td></tr>'}
-          </tbody></table></div></div>
-        <div class="card"><div class="card-head"><h3>Upcoming Bookings</h3><div class="spacer"></div><a href="#/bookings">All bookings →</a></div>
-          <div class="table-wrap"><table><thead><tr><th>Date</th><th>Venue / Puja</th><th>Devotee</th><th class="num">Pending</th></tr></thead><tbody>
-          ${upcoming.sort((a, b) => a.date.localeCompare(b.date)).slice(0, 8).map(b => { const r = db().resources.find(x => x.id === b.resourceId) || {}; const f = bookingFinance(b); return `<tr><td class="nowrap">${esc(fmtDate(b.date))}</td><td>${esc(r.name)}<br><span class="small muted">${esc(b.slot)}</span></td><td>${esc(b.name)}<br><span class="small muted">${esc(b.mobile)}</span></td><td class="num">${f.pending ? `<span class="badge bad">${inr(f.pending)}</span>` : '<span class="badge ok">Paid</span>'}</td></tr>`; }).join('') || '<tr><td colspan="4" class="muted">No upcoming bookings.</td></tr>'}
-          </tbody></table></div></div>
+      <div class="dash-charts">
+        <section class="card dc-main"><div class="card-head"><h3>Income vs expenses – FY ${esc(curFy)}</h3><div class="spacer"></div><span class="small muted">month by month</span></div><div class="chart" id="ch-month"></div></section>
+        <section class="card dc-side"><div class="card-head"><h3>Donations this FY</h3><div class="spacer"></div>
+          <div class="seg" id="ch-seg"><button data-k="purpose" class="on">By purpose</button><button data-k="mode">By mode</button></div></div>
+          <div id="ch-purpose"></div><div id="ch-mode" class="hidden"></div></section>
       </div>
-      ${CloudView.dashboardCard()}`;
+      <div class="dash-lists">
+        <section class="card"><div class="card-head"><h3>🧾 Recent receipts</h3><div class="spacer"></div><a href="#/receipts">All receipts →</a></div>
+          <ul class="dl">${db().donations.slice(-7).reverse().map(d => `<li class="${d.status === 'void' ? 'void' : ''}"><span class="dl-av">${esc(initials(d.name))}</span>
+            <div class="dl-main"><b>${esc(d.name)}</b><span>${esc(d.receiptNo)} · ${esc(fmtDate(d.date))} · ${modeIc[d.mode] || '•'} ${esc(d.mode)}${d.status === 'void' ? ' · <em>cancelled</em>' : ''}</span></div>
+            <div class="dl-amt">${inr(d.amount)}</div></li>`).join('') || '<li class="dl-empty">No receipts yet. <a href="#/donate">Issue the first receipt →</a></li>'}</ul></section>
+        <section class="card"><div class="card-head"><h3>📅 Upcoming bookings</h3><div class="spacer"></div><a href="#/bookings">All bookings →</a></div>
+          <ul class="dl">${upcoming.sort((a, b) => a.date.localeCompare(b.date)).slice(0, 7).map(b => { const r = db().resources.find(x => x.id === b.resourceId) || {}; const f = bookingFinance(b); const dt = new Date(b.date + 'T00:00:00');
+            return `<li><span class="dl-date"><b>${dt.getDate()}</b>${esc(U.MONTHS[dt.getMonth()])}</span>
+            <div class="dl-main"><b>${esc(r.name || 'Booking')}</b><span>${esc(b.slot || '')}${b.slot ? ' · ' : ''}${esc(b.name)} · ${esc(b.mobile)}</span></div>
+            <div class="dl-amt">${f.pending ? `<span class="badge bad">${inr(f.pending)} due</span>` : '<span class="badge ok">Paid</span>'}</div></li>`; }).join('') || '<li class="dl-empty">No bookings in the next 30 days. <a href="#/calendar">Open the calendar →</a></li>'}</ul></section>
+      </div>
+      ${CloudView.dashboardCard()}</div>`;
     // monthly chart (Apr..Mar)
     const labels = [], inc = [], exp = []; const y0 = Number(curFy.slice(0, 4));
     for (let i = 0; i < 12; i++) {
@@ -180,11 +203,12 @@ const V = (() => {
       exp.push(sum(fyL.filter(e => e.type === 'expense' && e.date.startsWith(key)), e => e.amount));
     }
     Charts.groupedBars($('#ch-month'), labels, [{ name: 'Income', color: '#257de0', values: inc }, { name: 'Expenses', color: '#f47230', values: exp }]);
-    const group = (arr, k) => Object.entries(arr.reduce((a, d) => { a[d[k]] = (a[d[k]] || 0) + d.amount; return a; }, {})).map(([label, value]) => ({ label, value }));
+    const groupBy = (arr, k) => Object.entries(arr.reduce((a, d) => { a[d[k]] = (a[d[k]] || 0) + d.amount; return a; }, {})).map(([label, value]) => ({ label, value }));
     $('#us-2nd') && ($('#us-2nd').onclick = () => secondAdmin(() => dashboard(el)));
     Finance.wireDashboard(el, () => dashboard(el));
-    Charts.hbars($('#ch-purpose'), group(fyD, 'purpose'), { color: '#257de0' });
-    Charts.hbars($('#ch-mode'), group(fyD, 'mode'), { color: '#00b894' });
+    Charts.hbars($('#ch-purpose'), groupBy(fyD, 'purpose'), { color: '#257de0' });
+    Charts.hbars($('#ch-mode'), groupBy(fyD, 'mode'), { color: '#00b894' });
+    $('#ch-seg').onclick = (e) => { const k = e.target.dataset.k; if (!k) return; $$('#ch-seg button').forEach(b => b.classList.toggle('on', b === e.target)); $('#ch-purpose').classList.toggle('hidden', k !== 'purpose'); $('#ch-mode').classList.toggle('hidden', k !== 'mode'); };
   }
 
   // ================= NEW DONATION =================
