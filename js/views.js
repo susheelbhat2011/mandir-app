@@ -581,7 +581,7 @@ const V = (() => {
   }
   /** Add income / expense / contra entry. pre = optional prefill {date, amount, description, reference, mode, party}. done(txn) is called after saving. */
   function txnForm(type, done, pre = {}) {
-    const s = S(), cats = type === 'income' ? s.incomeCategories : s.expenseCategories;
+    const s = S(), cats = type === 'contra' ? [] : Finance.activeHeads(type, pre.category);
     const title = type === 'contra' ? 'Cash ↔ Bank transfer (contra)' : type === 'income' ? 'Add Income' : 'Add Expense';
     const m = modal(`<h3>${title}</h3><form id="tx-form" novalidate>
       <div class="grid g2"><label>Date *<input type="date" name="date" value="${esc(pre.date || today())}" max="${today()}"></label>
@@ -818,7 +818,7 @@ const V = (() => {
           ${f('g80Applied', 'Applied on', 'type="date"')}</div>
         <div class="grid g4">${f('g80Urn', '80G Unique Registration No. (URN)', 'maxlength="30" style="text-transform:uppercase"')}${f('g80Date', 'Approval date', 'type="date"')}${f('g80From', 'Valid from', 'type="date"')}${f('g80To', 'Valid up to', 'type="date"')}</div>
         <div id="st-tax-info" class="small"></div></div>
-      <div class="card"><h3>Lists</h3><div class="grid g4">${ta('donationPurposes', 'Donation purposes')}${ta('modes', 'Payment modes')}${ta('incomeCategories', 'Income categories')}${ta('expenseCategories', 'Expense categories')}</div>
+      <div class="card"><h3>Lists</h3><div class="grid g4">${ta('donationPurposes', 'Donation purposes')}${ta('modes', 'Payment modes')}<div><b>Income and expense heads</b><p class="small">Add, rename, re-order, merge or retire them on <a href="#/heads">🗂️ Heads of Account</a>.</p></div></div>
         <div class="grid g2">${ta('banks', 'Banks for cheque / DD “drawn on”')}<p class="small muted" style="align-self:center">The bank drop-down on the donation and booking payment screens shows these banks, after any bank already used on a receipt. Add, remove or re-order them here (one per line), then <b>Save settings</b>.</p></div></div>
       <div class="row" style="justify-content:flex-end"><button class="btn primary">Save settings</button></div></form>
       <div class="card" style="margin-top:16px" id="st-num"></div>
@@ -847,7 +847,7 @@ const V = (() => {
       e.preventDefault(); const x = formData(e.target);
       x.banks = [...new Set(String(x.banks || '').split('\n').map(v => v.trim()).filter(Boolean))];
       if (!x.banks.length) return toast('Keep at least one bank in the bank list.', 'bad');
-      for (const k of ['donationPurposes', 'modes', 'incomeCategories', 'expenseCategories']) { x[k] = [...new Set(x[k].split('\n').map(v => v.trim()).filter(Boolean))]; if (!x[k].length) return toast(k + ' cannot be empty', 'bad'); }
+      for (const k of ['donationPurposes', 'modes']) { x[k] = [...new Set(x[k].split('\n').map(v => v.trim()).filter(Boolean))]; if (!x[k].length) return toast(k + ' cannot be empty', 'bad'); }
       if (!x.modes.some(m => /^cash$/i.test(m))) return toast('Payment modes must include “Cash”.', 'bad');
       for (const k of ['openingCash', 'openingBank']) x[k] = round2(x[k]);
       x.sessionMinutes = Math.min(120, Math.max(2, Number(x.sessionMinutes) || 15)); x.backdateDays = Math.max(0, Number(x.backdateDays) || 0);

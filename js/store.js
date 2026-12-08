@@ -249,7 +249,9 @@ const Store = (() => {
     for (const k of Object.keys(f)) if (db[k] === undefined) db[k] = f[k];
     for (const k of Object.keys(f.settings)) if (db.settings[k] === undefined) db.settings[k] = f.settings[k];
     const s = db.settings;
-    for (const c of ['Paytm / UPI Donations', 'Donation – Bank Transfer', 'Donation – Cheque']) if (!s.incomeCategories.includes(c)) s.incomeCategories.push(c);
+    // default heads are added once only – a head the trust removes stays removed
+    if (!s.headsInit) { s.headsInit = true; for (const c of ['Paytm / UPI Donations', 'Donation – Bank Transfer', 'Donation – Cheque']) if (!s.incomeCategories.includes(c)) s.incomeCategories.push(c); for (const c of ['Accounting Charges', 'Audit Fee', 'Bhandara']) if (!s.expenseCategories.includes(c)) s.expenseCategories.push(c); }
+    if (!s.retiredHeads) s.retiredHeads = { expense: [], income: [] };
     if (!s.donationPurposes.includes('Kriya / Venue Booking')) s.donationPurposes.push('Kriya / Venue Booking');
     if (!s.pan) s.pan = 'ABDTS6017P';
     // PAN / 80G are under process with the department: nothing is printed until marked allotted / approved
@@ -264,7 +266,6 @@ const Store = (() => {
       s.reviewQueueInit = true;
       for (const t of db.transactions) if (t.source === 'statement' && t.status !== 'void' && ['Other Expense', 'Other Income', 'Donation – Bank Transfer'].includes(t.category)) t.review = true;
     }
-    for (const c of ['Accounting Charges', 'Audit Fee', 'Bhandara']) if (!s.expenseCategories.includes(c)) s.expenseCategories.push(c);
     if (!s.payeeRules) s.payeeRules = {};
     // known regular payees (bank narration name → category); a rule changed by the user is never overwritten
     const KNOWN = { 'SANTOSH POKHREL': ['expense:Pujari Dakshina / Salary', 'Pandit – salary'], 'SANTOSH CAR': ['expense:Pujari Dakshina / Salary', 'Pandit (Santosh Pokhrel) – salary'], 'GAUTAMBARM': ['expense:Staff Salary', 'Gardener – salary'] };

@@ -35,7 +35,7 @@ const Categorise = (() => {
     return Object.values(g).map(o => ({ ...o, total: round2(sum(o.items, t => t.amount)), cat: Object.entries(o.cats).sort((a, b) => b[1] - a[1])[0][0],
       from: o.items.reduce((a, t) => t.date < a ? t.date : a, '9999'), to: o.items.reduce((a, t) => t.date > a ? t.date : a, '') })).sort((a, b) => b.total - a.total);
   }
-  const catOpts = (type, sel) => (type === 'income' ? S().incomeCategories : S().expenseCategories).map(c => `<option ${c === sel ? 'selected' : ''}>${esc(c)}</option>`).join('') + '<option value="__new">+ New category…</option>';
+  const catOpts = (type, sel) => Finance.activeHeads(type, sel).map(c => `<option ${c === sel ? 'selected' : ''}>${esc(c)}</option>`).join('') + '<option value="__new">+ New category…</option>';
 
   function view(el, params = {}) {
     if (!can('accounts')) return V.denied(el);

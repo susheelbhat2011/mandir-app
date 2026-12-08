@@ -99,6 +99,7 @@ const Help = (() => {
         <li><b>+ Income</b> – income that is not a donation receipt (donation box opened, rent, bank interest, prasad sale …).</li>
         <li><b>⇄ Cash ↔ Bank</b> – whenever cash is deposited in the bank or withdrawn. <b>Always record deposits</b>, otherwise the cash in hand will look wrong.</li>
         <li><b>+ Expense voucher</b> opens the voucher screen.</li>
+        <li>${go('heads', '🗂️ Heads of Account')} – add, re-order, rename, merge or retire expense and income heads. A retired head is not offered for new entries but stays in earlier reports; renaming changes the earlier entries too (rename / merge / delete: administrator).</li>
         <li>${go('reconcile', '🏦 Bank / Paytm Tally')} – upload the bank statement (Excel / CSV / PDF) or Paytm report each month; the app matches it with receipts and entries and lists what is missing.</li>
         <li>${go('categorise', '🏷️ Categorise Payments')} – tell the app what unclear bank entries are (one click per payee; it remembers).</li>
         <li>${go('audited', '📑 Audited Accounts')} – keep the audited figures of earlier years for comparison.</li>
@@ -143,7 +144,7 @@ const Help = (() => {
         <li><b>Trust details</b> – name, address, contact, logo, QR codes, PAN and 80G details printed on receipts.</li>
         <li><b>Accounts &amp; security</b> – <b>opening cash and bank balance and the date</b> (enter these first), how many days a cashier may back-date, auto sign-out time.</li>
         <li><b>Receipt numbering</b> – prefix, digits and the next number; the app never lets numbers repeat.</li>
-        <li><b>Lists</b> – purposes (on account of), income and expense heads, payment modes, and the <b>bank list</b> for cheques.</li>
+        <li><b>Lists</b> – purposes (on account of), payment modes, and the <b>bank list</b> for cheques. Income and expense heads are managed on 🗂️ Heads of Account.</li>
         <li><b>Venues &amp; Pujas</b> – what can be booked, slots and rates.</li>
         <li><b>Approvals</b> – whether administrators' own changes also need approval.</li>
         <li><b>Going live</b> – removes the entries made while testing (a backup is downloaded first). Type <i>CLEAR TEST DATA</i> to confirm.</li>

@@ -390,8 +390,8 @@ const Recon = (() => {
     const lines = st.lines.filter(l => l.status === 'unmatched').sort((a, b) => a.date.localeCompare(b.date));
     const choice = {}, touched = new Set(), guess = new Set(); lines.forEach(l => { choice[l.id] = suggestPost(st, l); if (isGuess(st, l)) guess.add(l.id); });
     const optsFor = (l) => {
-      const list = l.credit ? [...s.incomeCategories.map(c => ['income:' + c, 'Income – ' + c]), ...(st.source === 'bank' ? [['contra:c2b', 'Cash deposited (contra)']] : [])]
-        : [...s.expenseCategories.map(c => ['expense:' + c, 'Expense – ' + c]), ...(st.source === 'bank' ? [['contra:b2c', 'Cash withdrawn (contra)']] : [])];
+      const list = l.credit ? [...Finance.activeHeads('income').map(c => ['income:' + c, 'Income – ' + c]), ...(st.source === 'bank' ? [['contra:c2b', 'Cash deposited (contra)']] : [])]
+        : [...Finance.activeHeads('expense').map(c => ['expense:' + c, 'Expense – ' + c]), ...(st.source === 'bank' ? [['contra:b2c', 'Cash withdrawn (contra)']] : [])];
       list.push(['skip', '— do not post —']);
       return list.map(([v, t]) => `<option value="${esc(v)}" ${choice[l.id] === v ? 'selected' : ''}>${esc(t)}</option>`).join('');
     };

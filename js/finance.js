@@ -28,7 +28,7 @@ const Finance = (() => {
         <form id="ex-form" autocomplete="off" novalidate>
         <div class="grid g4">
           <label>Date *<input type="date" name="date" value="${td}" min="${minDate}" max="${td}"></label>
-          <label>Head of expense *<select name="category">${s.expenseCategories.map(c => `<option>${esc(c)}</option>`).join('')}</select></label>
+          <label>Head of expense *<select name="category">${activeHeads('expense').map(c => `<option>${esc(c)}</option>`).join('')}</select>${can('accounts') ? '<a class="small" href="#/heads">manage heads</a>' : ''}</label>
           <label>Amount (₹) *<input type="number" name="amount" id="ex-amt" min="0.01" step="0.01" inputmode="decimal"></label>
           <label>Paid by *<select name="mode" id="ex-mode">${MODES.map(m => `<option>${esc(m)}</option>`).join('')}</select></label>
           <label>Paid to (name) *<input name="party" maxlength="100" list="dl-payees"></label>
@@ -115,6 +115,75 @@ const Finance = (() => {
         <div style="flex:1;border-top:1px solid #000;padding-top:4px">Receiver's signature${cash && t.amount > 5000 ? '<br><span style="font-size:8pt">(on revenue stamp)</span>' : ''}</div></div>
       <div style="font-size:8pt;margin-top:10px">Attach the bill / invoice to this voucher.</div></div>`;
     const a = $('#print-area'); a.className = ''; a.innerHTML = html; window.print();
+  }
+
+
+  // ================= HEADS OF ACCOUNT =================
+  const listKey = (type) => type === 'income' ? 'incomeCategories' : 'expenseCategories';
+  const retired = (type) => { const r = (S().retiredHeads = S().retiredHeads || { expense: [], income: [] }); r[type] = r[type] || []; return r[type]; };
+  /** heads offered for NEW entries: retired ones are left out (keep = the entry's current head, shown even if retired) */
+  function activeHeads(type, keep) { const r = retired(type); return S()[listKey(type)].filter(c => !r.includes(c) || c === keep); }
+  const usage = (type, head) => db().transactions.filter(t => t.type === type && t.category === head);
+
+  function heads(el, params = {}) {
+    if (!can('accounts')) return V.denied(el);
+    const type = params.type === 'income' ? 'income' : 'expense', admin = can('settings'), s = S(), list = s[listKey(type)], r = retired(type);
+    const [f0, f1] = U.fyRange(fy(today()));
+    el.innerHTML = `<div class="card-head"><h2>🗂️ Heads of Account</h2><div class="spacer"></div>
+        <a class="btn ${type === 'expense' ? 'primary' : ''}" href="#/heads?type=expense">Expense heads</a><a class="btn ${type === 'income' ? 'primary' : ''}" href="#/heads?type=income">Income heads</a></div>
+      <div class="card"><p class="small">These are the heads offered on ${type === 'expense' ? 'payment vouchers' : 'income entries'}, bank / Paytm posting and in the reports, in this order. <b>Retire</b> a head that is no longer used – it disappears from new entries but stays in the reports of earlier entries. ${admin ? '<b>Rename</b> also changes every earlier entry, budget and payee rule; <b>Merge</b> moves all entries into another head.' : 'Renaming, merging and deleting heads is done by an administrator.'}</p>
+        <form id="hd-add" class="row" autocomplete="off"><input name="name" maxlength="60" placeholder="New ${type} head, e.g. ${type === 'expense' ? 'Gas Cylinder' : 'Hall Rent'}" style="flex:1"><button class="btn primary">+ Add head</button></form></div>
+      <div class="card"><div class="table-wrap"><table><thead><tr><th>#</th><th>Head</th><th class="num">Entries (all years)</th><th class="num">This FY</th><th>Status</th><th></th></tr></thead><tbody>
+      ${list.map((h, i) => { const u = usage(type, h), fyAmt = sum(u.filter(t => t.status === 'active' && t.date >= f0 && t.date <= f1), t => t.amount), off = r.includes(h);
+        return `<tr class="${off ? 'void' : ''}"><td class="nowrap"><button class="btn sm" data-up="${i}" ${i ? '' : 'disabled'} title="Move up">↑</button><button class="btn sm" data-down="${i}" ${i < list.length - 1 ? '' : 'disabled'} title="Move down">↓</button></td>
+          <td><b>${esc(h)}</b></td><td class="num">${u.length}</td><td class="num">${fyAmt ? inr(fyAmt, 2) : '—'}</td><td>${off ? '<span class="badge">retired</span>' : '<span class="badge ok">in use</span>'}</td>
+          <td class="nowrap">${admin ? `<button class="btn sm" data-ren="${i}">Rename</button> <button class="btn sm" data-merge="${i}">Merge into…</button> ` : ''}<button class="btn sm" data-ret="${i}">${off ? 'Restore' : 'Retire'}</button>${admin && !u.length ? ` <button class="btn sm danger" data-del="${i}">Delete</button>` : ''}</td></tr>`; }).join('')}
+      </tbody></table></div></div>`;
+    const again = () => heads(el, { type });
+    const save = async (action, details) => { await Store.commit(action, `${type} heads: ${details}`); U.markClean(el); toast('Saved', 'ok'); again(); };
+    $('#hd-add').onsubmit = async (e) => {
+      e.preventDefault(); const name = e.target.name.value.trim().replace(/\s+/g, ' ');
+      if (name.length < 2) return toast('Type the name of the head.', 'bad');
+      const same = list.find(h => h.toLowerCase() === name.toLowerCase()); if (same) return toast(`“${same}” is already in the list.`, 'bad');
+      list.push(name); await save('HEAD_ADD', name);
+    };
+    const move = async (i, d) => { const j = i + d; [list[i], list[j]] = [list[j], list[i]]; await save('HEAD_ORDER', `${list[j]} moved ${d < 0 ? 'up' : 'down'}`); };
+    /** every place that stores a head name */
+    const rewrite = (from, to) => {
+      let n = 0; for (const t of db().transactions) if (t.type === type && t.category === from) { t.category = to; n++; }
+      if (type === 'expense' && s.expenseBudgets && s.expenseBudgets[from] !== undefined) { if (s.expenseBudgets[to] === undefined) s.expenseBudgets[to] = s.expenseBudgets[from]; delete s.expenseBudgets[from]; }
+      for (const [k, v] of Object.entries(s.payeeRules || {})) if (v === `${type}:${from}`) s.payeeRules[k] = `${type}:${to}`;
+      const ri = r.indexOf(from); if (ri >= 0) r.splice(ri, 1);
+      return n;
+    };
+    el.querySelector('tbody').onclick = async (e) => {
+      const d = e.target.dataset; if (!Object.keys(d).length) return;
+      if (d.up) return move(+d.up, -1);
+      if (d.down) return move(+d.down, 1);
+      if (d.ret) { const h = list[+d.ret], i = r.indexOf(h); if (i >= 0) { r.splice(i, 1); return save('HEAD_RESTORE', h); }
+        if (list.filter(x => !r.includes(x)).length <= 1) return toast('Keep at least one head in use.', 'bad'); r.push(h); return save('HEAD_RETIRE', h); }
+      if (d.del) { const h = list[+d.del]; if (usage(type, h).length) return toast('This head has entries – merge it into another head instead.', 'bad');
+        if (list.length <= 1) return toast('Keep at least one head.', 'bad');
+        if (!(await ask('Delete head', `Delete <b>${esc(h)}</b>? No entry uses it.`, { danger: true, okText: 'Delete' }))) return;
+        list.splice(+d.del, 1); const ri = r.indexOf(h); if (ri >= 0) r.splice(ri, 1); return save('HEAD_DELETE', h); }
+      if (d.ren) {
+        const h = list[+d.ren], n = usage(type, h).length;
+        const name = await ask('Rename head', `New name for <b>${esc(h)}</b>${n ? ` – the ${n} earlier entr${n === 1 ? 'y' : 'ies'} will show the new name too` : ''}.`, { input: 'New name', okText: 'Rename' });
+        if (!name) return; const nn = String(name).trim().replace(/\s+/g, ' ');
+        if (nn.length < 2 || nn === h) return;
+        if (list.some(x => x !== h && x.toLowerCase() === nn.toLowerCase())) return toast(`“${nn}” already exists – use Merge into… instead.`, 'bad');
+        const moved = rewrite(h, nn); list[+d.ren] = nn; return save('HEAD_RENAME', `${h} → ${nn} (${moved} entries)`);
+      }
+      if (d.merge) {
+        const h = list[+d.merge], others = list.filter(x => x !== h); if (!others.length) return;
+        const m = U.modal(`<h3>Merge “${esc(h)}” into another head</h3><p class="small">All ${usage(type, h).length} entries of <b>${esc(h)}</b> move to the head you choose, and <b>${esc(h)}</b> is removed from the list.</p>
+          <form id="mg-form"><label>Move into<select name="to">${others.map(o => `<option>${esc(o)}</option>`).join('')}</select></label><div class="row" style="justify-content:flex-end"><button class="btn primary">Merge</button></div></form>`);
+        $('#mg-form').onsubmit = async (ev) => {
+          ev.preventDefault(); const to = ev.target.to.value; const moved = rewrite(h, to); list.splice(list.indexOf(h), 1);
+          U.markClean($('#modal-body')); m.close(); await save('HEAD_MERGE', `${h} → ${to} (${moved} entries)`);
+        };
+      }
+    };
   }
 
   // ================= BOOKS OF ACCOUNT (report builders used by Reports) =================
@@ -279,5 +348,5 @@ const Finance = (() => {
     };
   }
 
-  return { expenses, printVoucher, nextVoucher, report, KINDS, yearEnd, dashboardBox, wireDashboard, loginPrompt, due, count, DEFAULT_REMINDERS };
+  return { heads, activeHeads, expenses, printVoucher, nextVoucher, report, KINDS, yearEnd, dashboardBox, wireDashboard, loginPrompt, due, count, DEFAULT_REMINDERS };
 })();
