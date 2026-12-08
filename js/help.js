@@ -76,8 +76,63 @@ const Help = (() => {
     { id: 'z', c: 1, r: 1, k: 'doc', t: 'Issue a fresh receipt\n(new number)' },
   ], edges: [['w', 'r'], ['r', 'q'], ['q', 'y', 'yes'], ['q', 'n', 'no'], ['y', 'a'], ['r', 'z', 'if a receipt was wrong']] });
 
+  const FLOW_DONATION = () => flow({ cols: 6, rows: 3, nodes: [
+    { id: 'dv', c: 0, r: 0, k: 'src', t: 'Devotee gives money\ncash / cheque / UPI' },
+    { id: 'mb', c: 1, r: 0, t: '🙏 New Donation\nenter mobile number' },
+    { id: 'kn', c: 2, r: 0, k: 'check', t: 'Already a devotee?' },
+    { id: 'fl', c: 3, r: 0, t: 'Name, address, PAN\nfilled in by the app' },
+    { id: 'nw', c: 2, r: 1, t: 'New devotee\ntype name, PAN for 80G' },
+    { id: 'am', c: 3, r: 1, t: 'Amount, purpose, mode\ncheque no. / UPI ref.' },
+    { id: 'rc', c: 4, r: 1, k: 'doc', t: '🧾 Receipt – next number\n(checked with the cloud)' },
+    { id: 'sd', c: 5, r: 1, k: 'out', t: 'Print · WhatsApp · Email\nto the devotee' },
+    { id: 'lg', c: 4, r: 2, k: 'store', t: '📒 Ledger + donor history\ncash or bank' },
+    { id: 'rp', c: 5, r: 2, k: 'out', t: '📈 Daily collection,\nDonor MIS, 80G summary' },
+  ], edges: [['dv', 'mb'], ['mb', 'kn'], ['kn', 'fl', 'yes'], ['kn', 'nw', 'no'], ['fl', 'am'], ['nw', 'am'], ['am', 'rc'], ['rc', 'sd'], ['rc', 'lg'], ['lg', 'rp']] });
+
+  const FLOW_EXPENSE = () => flow({ cols: 6, rows: 3, nodes: [
+    { id: 'bl', c: 0, r: 0, k: 'src', t: 'Bill / payment due\nsamagri, salary, power' },
+    { id: 'pv', c: 1, r: 0, t: '💸 Expenses / Vouchers\nhead, paid to, bill no.' },
+    { id: 'wn', c: 2, r: 0, k: 'check', t: 'App warns if:\ncash > cash in hand,\ncash > ₹10,000, duplicate', h: 78 },
+    { id: 'lm', c: 3, r: 0, k: 'check', t: 'Cashier voucher\nabove the limit?' },
+    { id: 'ap', c: 3, r: 1, k: 'check', t: '✅ Approvals\nadministrator decides' },
+    { id: 'rj', c: 3, r: 2, k: 'out', t: 'Rejected\nnot in the books' },
+    { id: 'vo', c: 4, r: 0, k: 'doc', t: '🖨 Payment voucher\nPV/year/number' },
+    { id: 'sg', c: 5, r: 0, k: 'out', t: 'Sign, attach the bill,\nfile in the voucher box' },
+    { id: 'lg', c: 4, r: 1, k: 'store', t: '📒 Ledger: Cash / Bank\nunder the head' },
+    { id: 'rp', c: 5, r: 1, k: 'out', t: '📈 Cash Book, head-wise\nledger, voucher register' },
+  ], edges: [['bl', 'pv'], ['pv', 'wn'], ['wn', 'lm'], ['lm', 'vo', 'no'], ['lm', 'ap', 'yes'], ['ap', 'vo', 'approved', { late: true }], ['ap', 'rj', 'rejected'], ['vo', 'sg'], ['vo', 'lg'], ['lg', 'rp']] });
+
+  const FLOW_YEAREND = () => flow({ cols: 6, rows: 2, nodes: [
+    { id: 'r1', c: 0, r: 0, k: 'check', t: '⏰ 1 March reminder\non the Dashboard' },
+    { id: 'cp', c: 1, r: 0, t: '📅 Year-end screen\ncash now vs. to keep' },
+    { id: 'dp', c: 2, r: 0, t: 'Deposit extra cash\nAccounts → Cash → Bank' },
+    { id: 'cl', c: 3, r: 0, t: '31 March closing\ncount cash & boxes,\ntally bank & Paytm', h: 78 },
+    { id: 'bk', c: 4, r: 0, k: 'doc', t: '💾 Backup + reports\nR&P, I&E, Cash Book' },
+    { id: 'ca', c: 5, r: 0, k: 'out', t: 'Auditor / CA\nin April' },
+    { id: 'bd', c: 3, r: 1, k: 'check', t: '31 May\nForm 10BD / 10BE' },
+    { id: 'au', c: 4, r: 1, k: 'check', t: '30 September\naudit report' },
+    { id: 'it', c: 5, r: 1, k: 'check', t: '31 October\nincome tax return' },
+  ], edges: [['r1', 'cp'], ['cp', 'dp'], ['dp', 'cl'], ['cl', 'bk'], ['bk', 'ca'], ['cl', 'bd'], ['bd', 'au'], ['au', 'it']] });
+
+  /** every flowchart, for the Flowcharts screen */
+  const CHARTS = [
+    { id: 'money', icon: '💰', title: 'The whole picture – money in, money out, reports', draw: FLOW_MONEY,
+      note: 'Every rupee received gets a receipt, every payment gets a voucher, and everything lands in one ledger from which the reports and the year-end reminders are made.' },
+    { id: 'donation', icon: '🙏', title: 'A donation at the counter', draw: FLOW_DONATION,
+      note: 'Type the mobile number first – a known devotee\'s details fill in by themselves. The receipt number is checked with the cloud so two devices never give the same number.' },
+    { id: 'expense', icon: '💸', title: 'Paying a bill – expense voucher and approval', draw: FLOW_EXPENSE,
+      note: 'The approval limit is set in Year-end & Reminders → Settings. Vouchers by the accountant or administrator do not wait for approval.' },
+    { id: 'yearend', icon: '📅', title: 'Year-end – 31 March and the dates after it', draw: FLOW_YEAREND,
+      note: 'The cash reminder appears a month before 31 March so that the extra cash can be deposited in time. Confirm the tax dates with the CA each year.' },
+    { id: 'data', icon: '☁️', title: 'Where the data is kept – sync and backups', draw: FLOW_DATA,
+      note: 'Each device keeps an encrypted copy; the cloud keeps all devices on the same data; the weekly backup file is the extra safety copy.' },
+    { id: 'fix', icon: '✏️', title: 'Correcting a mistake', draw: FLOW_FIX,
+      note: 'Nothing is ever deleted: a cancelled receipt or voided entry stays visible with its reason, and every step is in the Audit Log.' },
+  ];
+
   const SECTIONS = [
     { id: 'flow', icon: '🗺️', title: 'How the software works – flow diagrams', roles: ALL, body: () => `
+      <p>${go('flowcharts', '🗺️ Open the Flowcharts screen')} to see each chart on its own, bigger, and print it.</p>
       <h4>1. Money in, money out, and the reports</h4>${FLOW_MONEY()}
       <ol class="small"><li>Every rupee received gets a <b>receipt</b> (counter, Paytm or booking) – the number is given by the app and never repeats.</li>
         <li>Every payment gets a <b>payment voucher</b>; a cashier's voucher above the limit waits for approval.</li>
@@ -87,7 +142,8 @@ const Help = (() => {
       <ul class="small"><li>Each device keeps its own <b>encrypted</b> copy, so work continues during a short internet cut.</li>
         <li>With Cloud Sync, all devices share one copy within about 20 seconds; receipt numbers are checked with the cloud before they are given.</li>
         <li>Download a <b>backup file</b> every week (💾 Backup) and keep it on a pen drive / Google Drive – it can be restored on any device.</li></ul>
-      <h4>3. Correcting a mistake</h4>${FLOW_FIX()}
+      <h4>3. A donation, a bill and the year-end</h4>${FLOW_DONATION()}${FLOW_EXPENSE()}${FLOW_YEAREND()}
+      <h4>4. Correcting a mistake</h4>${FLOW_FIX()}
       <p class="small">Nothing is ever deleted: a cancelled receipt or voided entry stays visible with its reason, and every step is in the Audit Log.</p>
       ${legend()}` },
     { id: 'start', icon: '🚀', title: 'Getting started – signing in and moving around', roles: ALL, body: `
@@ -284,10 +340,32 @@ const Help = (() => {
       window.print();
     };
   }
+  /** 🗺️ Flowcharts screen: one chart at a time (or all), printable */
+  let shown = 'money';
+  function charts(el) {
+    const want = (location.hash.split('?')[1] || '').match(/chart=(\w+)/);
+    if (want && CHARTS.some(c => c.id === want[1])) shown = want[1];
+    el.innerHTML = `<div class="card-head"><h2>🗺️ Flowcharts – how the software works</h2><div class="spacer"></div><button class="btn" id="fc-print">🖨 Print</button></div>
+      <div class="card"><div class="fc-tabs" id="fc-tabs">${CHARTS.map(c => `<button class="btn ghost" data-c="${c.id}">${c.icon} ${esc(c.title.split(' – ')[0])}</button>`).join('')}<button class="btn ghost" data-c="all">📚 All charts</button></div></div>
+      <div id="fc-body"></div>`;
+    const card = (c) => `<div class="card fc-card"><h3 style="margin-top:0">${c.icon} ${esc(c.title)}</h3><p class="small muted fc-hint">↔ Slide the chart sideways, or turn the phone.</p>${c.draw()}<p class="small">${esc(c.note)}</p>${legend()}</div>`;
+    const render = () => {
+      $('#fc-tabs').querySelectorAll('button').forEach(b => b.classList.toggle('active', b.dataset.c === shown));
+      $('#fc-body').innerHTML = shown === 'all' ? CHARTS.map(card).join('') : card(CHARTS.find(c => c.id === shown));
+    };
+    render();
+    $('#fc-tabs').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; shown = b.dataset.c; render(); };
+    $('#fc-print').onclick = () => {
+      const a = $('#print-area'); a.className = 'report help';
+      a.innerHTML = `<h2>${esc(Store.db.settings.trustName)} – how the software works</h2>` + (shown === 'all' ? CHARTS : [CHARTS.find(c => c.id === shown)]).map(c => `<h3>${c.icon} ${esc(c.title)}</h3>${c.draw()}<p>${esc(c.note)}</p>`).join('') + legend();
+      window.print();
+    };
+  }
+
   /** first time a person signs in: point them to Help */
   function firstTip() {
     try { const k = 'sgsmt-help-' + Store.session.username; if (localStorage.getItem(k)) return; localStorage.setItem(k, '1'); } catch (e) { return; }
     setTimeout(() => U.toast('New here? Click ❓ Help (top right) to see how everything works.', 'ok'), 4000);
   }
-  return { view, firstTip, SECTIONS, flowDiagrams: () => SECTIONS[0].body() };
+  return { view, charts, CHARTS, firstTip, SECTIONS, flowDiagrams: () => SECTIONS[0].body() };
 })();

@@ -137,7 +137,7 @@ const V = (() => {
     el.innerHTML = `
       <div class="card-head"><h2>Dashboard</h2><span class="muted">FY ${esc(curFy)} · ${esc(fmtDate(td))}</span><div class="spacer"></div>
         ${can('donate') ? '<a class="btn primary" href="#/donate">+ New Donation</a>' : ''}
-        <a class="btn" href="#/calendar">Booking Calendar</a></div>
+        <a class="btn" href="#/calendar">Booking Calendar</a> <a class="btn ghost" href="#/flowcharts" title="Flowcharts of how the software works">🗺️ How it works</a></div>
       ${secondAdminBox()}
       ${Finance.dashboardBox()}
       ${can('accounts') && Categorise.count() ? `<div class="warnbox">🏷️ <b>${Categorise.count()}</b> bank / Paytm entries (${inr(sum(Categorise.pending(), t => t.amount))}) were put under a guessed category. <a href="#/categorise">Tell the app what they are</a> – it takes one click per payee.</div>` : ''}
