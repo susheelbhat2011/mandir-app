@@ -130,6 +130,23 @@ const Help = (() => {
       note: 'Nothing is ever deleted: a cancelled receipt or voided entry stays visible with its reason, and every step is in the Audit Log.' },
   ];
 
+  // ---------- links to the trust's Supabase project (or GitHub repository) ----------
+  function cloudLinksHelp() {
+    const admin = Store.session && Store.session.role === 'admin';
+    const L = CloudView.cloudLinks(), gh = L.kind === 'github';
+    const where = L.kind === 'supabase' ? (L.ref ? 'the trust\'s Supabase project' : 'Supabase') : gh ? 'the trust\'s GitHub repository' : 'the cloud (not connected on this device yet)';
+    return `<h4>🔗 ${gh ? 'GitHub' : 'Supabase'} links</h4>
+      ${admin ? `<div class="toolbar" style="flex-wrap:wrap;gap:8px">${L.html}</div>` : `<p class="small">The administrator has the links to ${where} on ${go('cloud', '☁️ Cloud Sync')}.</p>`}
+      <table><tr><th>Link</th><th>Use it for</th></tr>${gh ? `
+        <tr><td>🐙 GitHub repository</td><td>See that the data files are there (they are encrypted – they cannot be read on GitHub).</td></tr>
+        <tr><td>📜 Save history</td><td>Every save, with date and the user who saved it.</td></tr>
+        <tr><td>🔑 GitHub tokens</td><td>Renew the token before it expires, then Cloud Sync → <b>🔑 Update token / link code</b>.</td></tr>` : `
+        <tr><td>🟢 Our Supabase project</td><td>If the cloud shows <i>Offline</i> on <b>every</b> device for long: a free project not used for a week is paused – click <b>Restore project</b> and wait a few minutes. Nothing is lost.</td></tr>
+        <tr><td>🧾 SQL Editor</td><td>Running the app's setup script (Cloud Sync → 📋 Copy setup script → paste → <b>Run</b>). It never changes the trust's data.</td></tr>
+        <tr><td>📊 Space used</td><td>Database size – the free plan allows 500 MB; the trust's data needs only a few MB.</td></tr>`}</table>
+      <p class="small muted">Sign in with the account that created it. Never share the Supabase password${gh ? ' or the GitHub token' : ''}; the app needs only the device link code.</p>`;
+  }
+
   const SECTIONS = [
     { id: 'flow', icon: '🗺️', title: 'How the software works – flow diagrams', roles: ALL, body: () => `
       <p>${go('flowcharts', '🗺️ Open the Flowcharts screen')} to see each chart on its own, bigger, and print it.</p>
@@ -294,19 +311,20 @@ const Help = (() => {
         <li><b>Reset password</b> if someone forgets theirs; <b>Disable</b> a person who leaves (their past work stays recorded).</li>
         <li>Keep <b>two administrators</b> so that approvals work.</li></ol>` },
 
-    { id: 'cloud', icon: '☁️', title: 'All devices on the same data (Cloud Sync) and backups', roles: ALL, body: `
+    { id: 'cloud', icon: '☁️', title: 'All devices on the same data (Cloud Sync) and backups', roles: ALL, body: () => `
       <ul>
         <li>With ${go('cloud', '☁️ Cloud Sync')} connected, every computer and phone works on the same data; changes appear on the others within about 20 seconds. The top bar shows <i>Synced</i>.</li>
         <li><b>Adding a phone / computer:</b> the administrator opens Cloud Sync → <b>Show device link code</b>. On the new device open the app → <b>Connect this device to the trust's cloud</b> → paste the code → sign in with your own user ID.</li>
         <li>Without internet you can keep working, but new receipt numbers need the internet (so two devices never print the same number).</li>
         <li>The cloud keeps only encrypted data – it can be opened only with your users' passwords.</li>
         <li><b>Backup:</b> ${go('backup', '💾 Backup')} → download and keep the file on a pen drive / Google Drive every week. A backup can be restored on any device.</li>
-      </ul>` },
+      </ul>${cloudLinksHelp()}` },
 
     { id: 'trouble', icon: '🛠️', title: 'Problems and what to do', roles: ALL, body: `
       <table><tr><th>Problem</th><th>What to do</th></tr>
         <tr><td>A new feature mentioned is not visible / the app looks old</td><td>Press <b>Ctrl+Shift+R</b> (computer) or close the app fully and open again (phone). Updates reach everyone within a few minutes.</td></tr>
         <tr><td>“Cannot reach the cloud … numbers cannot be issued offline”</td><td>Check the internet and try again. In an emergency write a manual receipt from the book and enter it later.</td></tr>
+        <tr><td>Cloud shows <i>Offline</i> on every device, though the internet works</td><td>The free Supabase project may be paused. The administrator opens Help → Cloud Sync → <b>🟢 Open our Supabase project</b> (or Cloud Sync → Supabase links) → <b>Restore project</b>.</td></tr>
         <tr><td>Forgot password</td><td>Ask the administrator to <b>Reset password</b>. After 5 wrong attempts the account locks for some minutes.</td></tr>
         <tr><td>WhatsApp shows text instead of the picture</td><td>On a computer, press Ctrl+V in the chat after it opens (the picture is copied). On a phone choose WhatsApp from the share sheet.</td></tr>
         <tr><td>“Not allowed” on a screen</td><td>Your role or report access does not include it – ask the administrator.</td></tr>

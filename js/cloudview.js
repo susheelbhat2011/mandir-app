@@ -51,13 +51,7 @@ const CloudView = (() => {
       return;
     }
     const s = Store.db.settings;
-    // direct links to the trust's own Supabase project (from https://<ref>.supabase.co) or GitHub repository
-    const ref = st.kind === 'supabase' ? ((st.url || '').match(/^https:\/\/([a-z0-9]+)\.supabase\.(co|in)/i) || [])[1] : '';
-    const supa = ref ? 'https://supabase.com/dashboard/project/' + ref : 'https://supabase.com/dashboard/projects';
-    const sqlNew = ref ? supa + '/sql/new' : supa;
-    const links = st.kind === 'github'
-      ? `<a class="btn" href="https://${esc(st.url)}" target="_blank" rel="noopener">🐙 Open the GitHub repository</a> <a class="btn" href="https://${esc(st.url)}/commits" target="_blank" rel="noopener">📜 Save history</a> <a class="btn" href="https://github.com/settings/personal-access-tokens" target="_blank" rel="noopener">🔑 GitHub tokens</a>`
-      : `<a class="btn" href="${supa}" target="_blank" rel="noopener" id="cl-supa">🟢 Open our Supabase project</a> <a class="btn" href="${sqlNew}" target="_blank" rel="noopener">🧾 Supabase SQL Editor</a> <a class="btn" href="https://supabase.com/dashboard/org/_/usage" target="_blank" rel="noopener">📊 Space used (free limit 500 MB)</a>`;
+    const { sqlNew, html: links } = cloudLinks(st);
     el.innerHTML = `<h2>☁️ Cloud Sync</h2>
       <div class="kpis">
         <div class="kpi ${st.state === 'ok' ? 'good' : st.state === 'syncing' ? '' : 'alert'}"><div class="label">Status</div><div class="value">${st.state === 'ok' ? '✔ In sync' : st.state === 'syncing' ? '⟳ Syncing…' : '⚠ Offline'}</div><div class="sub">${esc(st.error || 'All devices share the same data')}</div></div>
@@ -125,5 +119,17 @@ const CloudView = (() => {
     };
   }
 
-  return { view, joinDialog, showCode };
+
+  /** direct links to the trust's own Supabase project (from https://<ref>.supabase.co) or GitHub repository */
+  function cloudLinks(st = C().status) {
+    const ref = st.kind === 'supabase' ? ((st.url || '').match(/^https:\/\/([a-z0-9]+)\.supabase\.(co|in)/i) || [])[1] : '';
+    const supa = ref ? 'https://supabase.com/dashboard/project/' + ref : 'https://supabase.com/dashboard/projects';
+    const sqlNew = ref ? supa + '/sql/new' : supa;
+    const a = (href, label) => `<a class="btn" href="${esc(href)}" target="_blank" rel="noopener">${label}</a>`;
+    const html = st.kind === 'github'
+      ? a('https://' + st.url, '🐙 Open the GitHub repository') + ' ' + a('https://' + st.url + '/commits', '📜 Save history') + ' ' + a('https://github.com/settings/personal-access-tokens', '🔑 GitHub tokens')
+      : a(supa, ref ? '🟢 Open our Supabase project' : '🟢 Supabase – all projects') + ' ' + a(sqlNew, '🧾 Supabase SQL Editor') + ' ' + a('https://supabase.com/dashboard/org/_/usage', '📊 Space used (free limit 500 MB)');
+    return { kind: st.kind, ref, supa, sqlNew, html };
+  }
+  return { view, joinDialog, showCode, cloudLinks };
 })();
