@@ -131,5 +131,18 @@ const CloudView = (() => {
       : a(supa, ref ? '🟢 Open our Supabase project' : '🟢 Supabase – all projects') + ' ' + a(sqlNew, '🧾 Supabase SQL Editor') + ' ' + a('https://supabase.com/dashboard/org/_/usage', '📊 Space used (free limit 500 MB)');
     return { kind: st.kind, ref, supa, sqlNew, html };
   }
-  return { view, joinDialog, showCode, cloudLinks };
+
+  /** small card for the administrator's Dashboard: the cloud in use, its links, and where the rest are */
+  function dashboardCard() {
+    if (!Store.session || Store.session.role !== 'admin') return '';
+    const st = C().status, L = cloudLinks(st), name = st.kind === 'github' ? '🐙 GitHub' : '🟢 Supabase';
+    const state = st.state === 'ok' ? '<span class="badge ok">✔ in sync</span>' : st.state === 'syncing' ? '<span class="badge">⟳ syncing</span>' : '<span class="badge warn">⚠ offline</span>';
+    return st.kind
+      ? `<div class="card" id="dash-cloud"><div class="card-head"><h3>🔗 Cloud links – ${name}</h3> ${state}<div class="spacer"></div><a href="#/cloud">☁️ Cloud Sync →</a></div>
+          <div class="toolbar" style="flex-wrap:wrap;gap:8px">${L.html}</div>
+          <p class="small muted" style="margin-bottom:0">Only the administrator sees this. What each link is for, and the ${st.kind === 'github' ? 'Supabase' : 'GitHub'} links: <a href="#/help?s=cloud">❓ Help → Cloud Sync</a>.</p></div>`
+      : `<div class="card" id="dash-cloud"><div class="card-head"><h3>🔗 Cloud links</h3> <span class="badge warn">not connected</span><div class="spacer"></div><a href="#/cloud">☁️ Connect on Cloud Sync →</a></div>
+          <p class="small" style="margin-bottom:0">This device keeps the data only in this browser. Connect Supabase or a private GitHub repository so all devices share the same data – the set-up links are in <a href="#/help?s=cloud">❓ Help → Cloud Sync</a>.</p></div>`;
+  }
+  return { view, joinDialog, showCode, cloudLinks, dashboardCard };
 })();

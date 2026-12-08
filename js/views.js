@@ -169,7 +169,8 @@ const V = (() => {
           <div class="table-wrap"><table><thead><tr><th>Date</th><th>Venue / Puja</th><th>Devotee</th><th class="num">Pending</th></tr></thead><tbody>
           ${upcoming.sort((a, b) => a.date.localeCompare(b.date)).slice(0, 8).map(b => { const r = db().resources.find(x => x.id === b.resourceId) || {}; const f = bookingFinance(b); return `<tr><td class="nowrap">${esc(fmtDate(b.date))}</td><td>${esc(r.name)}<br><span class="small muted">${esc(b.slot)}</span></td><td>${esc(b.name)}<br><span class="small muted">${esc(b.mobile)}</span></td><td class="num">${f.pending ? `<span class="badge bad">${inr(f.pending)}</span>` : '<span class="badge ok">Paid</span>'}</td></tr>`; }).join('') || '<tr><td colspan="4" class="muted">No upcoming bookings.</td></tr>'}
           </tbody></table></div></div>
-      </div>`;
+      </div>
+      ${CloudView.dashboardCard()}`;
     // monthly chart (Apr..Mar)
     const labels = [], inc = [], exp = []; const y0 = Number(curFy.slice(0, 4));
     for (let i = 0; i < 12; i++) {

@@ -368,6 +368,8 @@ const Help = (() => {
         || '<div class="card muted">Nothing found. Try another word, or untick “Only what my role uses”.</div>';
     };
     render();
+    const want = (location.hash.split('?')[1] || '').match(/s=(\w+)/), d0 = want && $('#hp-' + want[1]);
+    if (d0) { d0.open = true; setTimeout(() => d0.scrollIntoView({ block: 'start' }), 50); }
     $('#hp-q').oninput = U.debounce(render, 150); $('#hp-role').onchange = render;
     $('#hp-toc').onclick = (e) => { const id = e.target.dataset.to; if (!id) return; e.preventDefault(); const d = $('#hp-' + id); d.open = true; d.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
     $('#hp-print').onclick = () => {
