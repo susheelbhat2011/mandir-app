@@ -133,18 +133,36 @@ const Help = (() => {
   // ---------- links to the trust's Supabase project (or GitHub repository) ----------
   function cloudLinksHelp() {
     const admin = Store.session && Store.session.role === 'admin';
-    const L = CloudView.cloudLinks(), gh = L.kind === 'github';
-    const where = L.kind === 'supabase' ? (L.ref ? 'the trust\'s Supabase project' : 'Supabase') : gh ? 'the trust\'s GitHub repository' : 'the cloud (not connected on this device yet)';
-    return `<h4>🔗 ${gh ? 'GitHub' : 'Supabase'} links</h4>
-      ${admin ? `<div class="toolbar" style="flex-wrap:wrap;gap:8px">${L.html}</div>` : `<p class="small">The administrator has the links to ${where} on ${go('cloud', '☁️ Cloud Sync')}.</p>`}
-      <table><tr><th>Link</th><th>Use it for</th></tr>${gh ? `
-        <tr><td>🐙 GitHub repository</td><td>See that the data files are there (they are encrypted – they cannot be read on GitHub).</td></tr>
-        <tr><td>📜 Save history</td><td>Every save, with date and the user who saved it.</td></tr>
-        <tr><td>🔑 GitHub tokens</td><td>Renew the token before it expires, then Cloud Sync → <b>🔑 Update token / link code</b>.</td></tr>` : `
-        <tr><td>🟢 Our Supabase project</td><td>If the cloud shows <i>Offline</i> on <b>every</b> device for long: a free project not used for a week is paused – click <b>Restore project</b> and wait a few minutes. Nothing is lost.</td></tr>
-        <tr><td>🧾 SQL Editor</td><td>Running the app's setup script (Cloud Sync → 📋 Copy setup script → paste → <b>Run</b>). It never changes the trust's data.</td></tr>
-        <tr><td>📊 Space used</td><td>Database size – the free plan allows 500 MB; the trust's data needs only a few MB.</td></tr>`}</table>
-      <p class="small muted">Sign in with the account that created it. Never share the Supabase password${gh ? ' or the GitHub token' : ''}; the app needs only the device link code.</p>`;
+    const L = CloudView.cloudLinks(), kind = L.kind;
+    const a = (href, label) => `<a class="btn" href="${esc(href)}" target="_blank" rel="noopener">${label}</a>`;
+    const btns = (html) => admin ? `<div class="toolbar" style="flex-wrap:wrap;gap:8px">${html}</div>` : '';
+    const table = (rows) => `<table><tr><th>Link</th><th>Use it for</th></tr>${rows.map(([l, u]) => `<tr><td>${l}</td><td>${u}</td></tr>`).join('')}</table>`;
+    const tag = (k) => kind === k ? ' <span class="badge ok">in use</span>' : kind ? ' <span class="badge">not in use</span>' : '';
+
+    const supa = `<h4>🟢 Supabase links${tag('supabase')}</h4>
+      ${btns(kind === 'supabase' ? L.html : a('https://supabase.com/dashboard/projects', '🟢 Supabase – sign in / projects') + ' ' + a('https://supabase.com/pricing', '💰 Supabase plans'))}
+      ${table(kind === 'supabase' ? [
+        ['🟢 Our Supabase project', 'If the cloud shows <i>Offline</i> on <b>every</b> device for long: a free project not used for a week is paused – click <b>Restore project</b> and wait a few minutes. Nothing is lost.'],
+        ['🧾 SQL Editor', 'Running the app\'s setup script (Cloud Sync → 📋 Copy setup script → paste → <b>Run</b>). It never changes the trust\'s data.'],
+        ['📊 Space used', 'Database size – the free plan allows 500 MB; the trust\'s data needs only a few MB.']] : [
+        ['🟢 Sign in / projects', 'Create a free project if the trust moves to Supabase (steps on ☁️ Cloud Sync → Option 2).'],
+        ['💰 Plans', 'Free: 500 MB, paused after a week without use (restorable). Pro: about US$25 a month.']])}`;
+
+    const gh = `<h4>🐙 GitHub links${tag('github')}</h4>
+      ${btns(kind === 'github' ? L.html + ' ' + a('https://github.com/settings/personal-access-tokens/new', '➕ New token') : a('https://github.com/new', '➕ Create a private repository') + ' ' + a('https://github.com/settings/personal-access-tokens/new', '🔑 Create a token') + ' ' + a('https://github.com/settings/personal-access-tokens', '🔑 Existing tokens') + ' ' + a('https://github.com/pricing', '💰 GitHub plans'))}
+      ${table(kind === 'github' ? [
+        ['🐙 GitHub repository', 'See that the data files are there (they are encrypted – they cannot be read on GitHub). Keep it <b>Private</b>.'],
+        ['📜 Save history', 'Every save, with its date – any earlier version can be recovered.'],
+        ['🔑 GitHub tokens / ➕ New token', 'The token expires (at most about a year). Before that: create a new one for the same repository with <b>Contents: Read and write</b>, then Cloud Sync → <b>🔑 Update token / link code</b>.']] : [
+        ['➕ Create a private repository', 'Name it e.g. <code>mandir-data</code>, choose <b>Private</b>, leave README off.'],
+        ['🔑 Create a token', 'Fine-grained token, only that repository, <b>Contents: Read and write</b>. Paste it only in the app, never in chat or email.'],
+        ['🔑 Existing tokens', 'See when a token expires, or delete one that is no longer used.'],
+        ['💰 Plans', 'The Free plan includes unlimited private repositories – nothing to pay for the trust\'s use.']])}`;
+
+    return `<h4 style="margin-top:14px">🔗 Cloud links</h4>
+      <p class="small">${kind ? `This device is connected to <b>${kind === 'github' ? 'GitHub' : 'Supabase'}</b>.` : 'This device is not connected to the cloud yet.'} ${admin ? '' : `The administrator has these links as buttons (here and on ${go('cloud', '☁️ Cloud Sync')}).`} Moving from one to the other: take a 💾 Backup → Cloud Sync → Disconnect → connect the other → re-join the other devices with the new link code.</p>
+      ${kind === 'github' ? gh + supa : supa + gh}
+      <p class="small muted">Sign in with the account that created the project / repository. Never share the Supabase password or the GitHub token; other devices need only the device link code.</p>`;
   }
 
   const SECTIONS = [
