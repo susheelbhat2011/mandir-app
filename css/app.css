@@ -390,6 +390,7 @@ a.btn{text-decoration:none}
 #print-area.report>*:not(.wm){position:relative;z-index:1}
 .mono{font-family:ui-monospace,Consolas,monospace;font-size:12.5px;letter-spacing:.3px}
 .tr-table td{vertical-align:top}
+.tr-desig{display:inline-block;margin:2px 0;font-weight:600;color:var(--brand)}
 
 /* 📱 payment QR overlay */
 .pq{position:fixed;inset:0;z-index:200;background:rgba(40,8,14,.72);display:flex;align-items:center;justify-content:center;padding:16px;backdrop-filter:blur(3px)}
