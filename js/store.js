@@ -334,6 +334,17 @@ const Store = (() => {
     }
     // booking receipts list what the charge includes: taken once from the item's notes ("Includes …" / "Facilities: …"); editable in Bookings → Venues & pujas
     for (const r of db.resources || []) if (r.includes === undefined) { const m = String(r.notes || '').match(/(?:includes|facilities:)\s*([^.(]+)/i); r.includes = m ? m[1].trim().replace(/[,;]\s*$/, '') : ''; }
+    // second pass: the 10th Day Kriya must never keep a "Full Day" slot (catches records the first pass skipped,
+    // e.g. with more than one slot, or brought back by an older device through cloud sync)
+    for (const r of db.resources || []) {
+      if (!/(10th|tenth|10)\s*day\s*kriya|dashgatra/i.test(r.name || '') || !(r.slots || []).some(x => /full/i.test(x))) continue;
+      const fulls = r.slots.filter(x => /full/i.test(x)), rate = r.slotRates && fulls.map(x => r.slotRates[x]).find(v => v != null);
+      r.slots = ['Morning', ...r.slots.filter(x => !/full/i.test(x) && x !== 'Morning')];
+      if (r.slotRates) { for (const x of fulls) delete r.slotRates[x]; if (rate != null && r.slotRates.Morning == null) r.slotRates.Morning = rate; }
+      r.capacity = Math.max(Number(r.capacity) || 1, 4); r.timed = true; r.duration = r.duration || 4;
+      if (!/morning only/i.test(r.notes || '')) r.notes = 'Morning only, about 3–4 hours; more than one family can book the same morning. ' + (r.notes || '');
+      for (const b of db.bookings || []) if (b.resourceId === r.id && fulls.includes(b.slot)) b.slot = 'Morning';
+    }
     // trustee designations: configurable list (Trustees → Designations); any designation already on a trustee is kept in the list
     if (!Array.isArray(s.trusteeDesignations) || !s.trusteeDesignations.length) s.trusteeDesignations = ['Chairman / President', 'Vice-President', 'Secretary', 'Joint Secretary', 'Treasurer', 'Managing Trustee', 'Founder Trustee', 'Trustee', 'Other'];
     if (!Array.isArray(s.retiredDesignations)) s.retiredDesignations = [];

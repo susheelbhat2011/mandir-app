@@ -54,7 +54,13 @@ const Receipt = (() => {
     const paid = (db.donations || []).filter(x => x.bookingId === b.id && x.status !== 'void' && x.chequeStatus !== 'bounced' && (x.createdAt || 0) <= (d.createdAt || Infinity)).reduce((t, x) => t + n(x.amount), 0);
     const when = [fmtDate(b.date), b.slot, b.arrival && typeof Bookings !== 'undefined' ? 'arrival about ' + Bookings.fmtTime(b.arrival) : ''].filter(Boolean).join(' · ');
     return { b, r, items, notTaken, discount: n(b.discount), total, paid, balance: Math.max(0, total - paid), when, rs,
-      includes: String(r.includes || '').trim(), extra: String(Store.db.settings.bookingExtraNote || '').trim() };
+      includes: String(r.includes || '').trim(), extra: extraNote(r) };
+  }
+  /** the additional-charges note; a morning kriya of fixed length (e.g. 10th Day Kriya) has no "extra time / hours" */
+  function extraNote(r) {
+    let t = String(Store.db.settings.bookingExtraNote || '').trim();
+    if (r.timed) t = t.replace(/,?\s*(and\s+)?extra\s+(time|hours?)\b/gi, '').replace(/\(\s*e\.g\.\s*,?\s*/i, '(e.g. ').replace(/,\s*\)/, ')');
+    return t;
   }
   function chargesHTML(c) {
     if (!c) return '';
