@@ -180,8 +180,9 @@ const Bookings = (() => {
     if (!rid) return toast('Add a venue / puja in Settings first.', 'bad');
     const rateEdit = can('void'); // accountant/admin may change rate & discount
     const m = modal(`<h3>${existing ? 'Edit booking ' + esc(b.bookingNo) : 'New booking'}</h3><form id="bk-form" novalidate autocomplete="off">
+      <div class="grid g3"><label>Booking date &amp; time <span class="muted">(automatic)</span><input id="bk-when" readonly tabindex="-1" value="${esc(U.fmtDT(existing && b.createdAt ? b.createdAt : Date.now()))}"></label></div>
       <div class="grid g3"><label>Venue / Puja *<select name="resourceId" id="bk-res">${activeRes().map(r => `<option value="${r.id}" ${r.id === rid ? 'selected' : ''}>${esc(r.kind)}: ${esc(r.name)}</option>`).join('')}</select></label>
-      <label>Booking date *<input type="date" name="date" id="bk-date" min="${today()}" value="${esc(b.date || pre.date || today())}"></label>
+      <label>Event date *<input type="date" name="date" id="bk-date" min="${today()}" value="${esc(b.date || pre.date || today())}"></label>
       <label>Slot *<select name="slot" id="bk-slot"></select></label></div>
       <div id="bk-avail" class="small" style="margin:-4px 0 10px"></div>
       <div id="bk-timebox" class="hidden bk-timebox"></div>
@@ -203,6 +204,8 @@ const Bookings = (() => {
       ${existing ? `<p class="small">Paid so far: <b>${inr(V.bookingFinance(b).paid)}</b></p>` : ''}
       <div class="row" style="justify-content:flex-end"><button type="submit" class="btn" name="go" value="save">Save${existing ? '' : ' as tentative'}</button>${existing ? '' : '<button type="submit" class="btn primary" name="go" value="pay">Save &amp; collect advance</button>'}</div></form>`, { wide: true });
     const f = $('#bk-form'); let submitter = 'save';
+    // a new booking is stamped with the current date and time (kept up to date while the form is open; not editable)
+    if (!existing) { const tick = setInterval(() => { const w = document.getElementById('bk-when'); if (!w) return clearInterval(tick); w.value = U.fmtDT(Date.now()); }, 20000); }
     f.querySelectorAll('button[type=submit]').forEach(x => x.onclick = () => { submitter = x.value; });
     /** full-day slot: from / to date and time (default 12 noon to 12 noon next day); the rate follows the number of 24-hour periods */
     const cand = () => ({ resourceId: f.resourceId.value, date: f.date.value, slot: f.slot.value, fromTime: f.fromTime.value || NOON, toDate: f.toDate.value || U.addDays(f.date.value, 1), toTime: f.toTime.value || NOON });
@@ -363,7 +366,7 @@ const Bookings = (() => {
         <select id="bl-state"><option value="">Any status</option><option value="due">With pending payment</option><option value="tentative">Advance not paid</option><option value="cancelled">Cancelled</option></select>
         <select id="bl-res"><option value="">All venues &amp; pujas</option>${db().resources.map(r => `<option value="${r.id}">${esc(r.name)}</option>`).join('')}</select>
         <input id="bl-q" placeholder="Search name / mobile / booking no."></div>
-        <div class="table-wrap" style="max-height:65vh"><table><thead><tr><th>Booking</th><th>Booking date / Slot</th><th>Venue / Puja</th><th>Devotee</th><th class="num">Total</th><th class="num">Paid</th><th class="num">Pending</th><th>Status</th><th></th></tr></thead><tbody id="bl-body"></tbody></table></div></div>`;
+        <div class="table-wrap" style="max-height:65vh"><table><thead><tr><th>Booking</th><th>Event date / Slot</th><th>Venue / Puja</th><th>Devotee</th><th class="num">Total</th><th class="num">Paid</th><th class="num">Pending</th><th>Status</th><th></th></tr></thead><tbody id="bl-body"></tbody></table></div></div>`;
     let rows = [];
     const render = () => {
       const td = today(), w = $('#bl-when').value, st = $('#bl-state').value, r = $('#bl-res').value, q = $('#bl-q').value.toLowerCase();
@@ -377,7 +380,7 @@ const Bookings = (() => {
       if (st === 'cancelled') rows = rows.filter(b => b.status === 'cancelled'); else if (st) rows = rows.filter(b => b.status !== 'cancelled' && (st === 'due' ? V.bookingFinance(b).pending > 0 : V.bookingFinance(b).paid < (Number(b.advance) || 0)));
       rows.sort((a, b) => (w === 'past' ? b.date.localeCompare(a.date) : a.date.localeCompare(b.date)) || (mins(a.arrival) ?? 9999) - (mins(b.arrival) ?? 9999));
       $('#bl-body').innerHTML = rows.map(b => { const rr = res(b.resourceId) || {}, f = V.bookingFinance(b), s = bookingState(b); return `<tr class="${b.status === 'cancelled' ? 'void' : ''}">
-        <td class="nowrap">${esc(b.bookingNo)}</td><td class="nowrap">${esc(fmtDate(b.date))}<br><span class="small muted">${esc(b.slot)}${b.arrival ? ' · 🕖 ' + esc(fmtTime(b.arrival)) : ''}${span(b) ? '<br>🕛 ' + esc(fmtTime(span(b).fromTime)) + ' → ' + esc(fmtDate(span(b).toDate)) + ' ' + esc(fmtTime(span(b).toTime)) : ''}</span></td><td>${esc(rr.name)}${b.occasion ? '<br><span class="small muted">' + esc(b.occasion) + '</span>' : ''}</td>
+        <td class="nowrap">${esc(b.bookingNo)}${b.createdAt ? '<br><span class="small muted">Booked ' + esc(U.fmtDT(b.createdAt)) + '</span>' : ''}</td><td class="nowrap">${esc(fmtDate(b.date))}<br><span class="small muted">${esc(b.slot)}${b.arrival ? ' · 🕖 ' + esc(fmtTime(b.arrival)) : ''}${span(b) ? '<br>🕛 ' + esc(fmtTime(span(b).fromTime)) + ' → ' + esc(fmtDate(span(b).toDate)) + ' ' + esc(fmtTime(span(b).toTime)) : ''}</span></td><td>${esc(rr.name)}${b.occasion ? '<br><span class="small muted">' + esc(b.occasion) + '</span>' : ''}</td>
         <td>${esc(b.name)}<br><span class="small muted">${esc(b.mobile)}</span></td><td class="num">${inr(f.total)}</td><td class="num">${inr(f.paid)}</td><td class="num">${f.pending ? '<b>' + inr(f.pending) + '</b>' : '–'}</td>
         <td><span class="badge ${s.cls}">${esc(s.label)}</span>${Approvals.badge('bookings', b.id)}</td>
         <td class="nowrap">${b.status !== 'cancelled' ? `${f.pending > 0 && can('donate') ? `<a class="btn sm primary" href="#/donate?booking=${b.id}">Collect</a>` : ''}
@@ -405,8 +408,8 @@ const Bookings = (() => {
         render();
       }
     };
-    $('#bl-csv').onclick = () => U.download(`bookings_${today()}.csv`, U.toCSV([['Booking No', 'Booking date', 'Slot', 'Arrival / From – To', 'Venue/Puja', 'Name', 'Mobile', 'Email', 'Occasion', 'Rate', 'Discount', 'Total', 'Advance Required', 'Paid', 'Pending', 'Status'],
-      ...rows.map(b => { const f = V.bookingFinance(b); return [b.bookingNo, fmtDate(b.date), b.slot, span(b) ? period(b) : fmtTime(b.arrival), (res(b.resourceId) || {}).name, b.name, b.mobile, b.email, b.occasion, b.rate, b.discount, f.total, b.advance, f.paid, f.pending, bookingState(b).label]; })]));
+    $('#bl-csv').onclick = () => U.download(`bookings_${today()}.csv`, U.toCSV([['Booking No', 'Booking date & time', 'Event date', 'Slot', 'Arrival / From – To', 'Venue/Puja', 'Name', 'Mobile', 'Email', 'Occasion', 'Rate', 'Discount', 'Total', 'Advance Required', 'Paid', 'Pending', 'Status'],
+      ...rows.map(b => { const f = V.bookingFinance(b); return [b.bookingNo, b.createdAt ? U.fmtDT(b.createdAt) : '', fmtDate(b.date), b.slot, span(b) ? period(b) : fmtTime(b.arrival), (res(b.resourceId) || {}).name, b.name, b.mobile, b.email, b.occasion, b.rate, b.discount, f.total, b.advance, f.paid, f.pending, bookingState(b).label]; })]));
   }
 
   // ---------- resources (settings) ----------
