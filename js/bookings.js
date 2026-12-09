@@ -379,6 +379,7 @@ const Bookings = (() => {
       <div class="grid g2"><label style="font-weight:400;align-self:end"><input type="checkbox" name="timed" style="width:auto" ${r.timed ? 'checked' : ''}> <b>Ask for the approximate arrival time</b><br><span class="small muted">For items several families book on the same day (e.g. 10th Day Kriya). Set “Bookings allowed per slot” above to how many can come.</span></label>
       <label>Time each booking takes (hours)<input name="duration" type="number" min="0.5" max="12" step="0.5" value="${esc(r.duration || 4)}"></label></div>
       <label>Notes / terms<input name="notes" value="${esc(r.notes || '')}"></label>
+      <label>Included in the charge <span class="muted">(printed on the receipt, e.g. “Ganga Ghat, utensils, asans, chairs”)</span><input name="includes" maxlength="200" value="${esc(r.includes || '')}"></label>
       <label style="font-weight:400"><input type="checkbox" name="active" style="width:auto" ${r.active ? 'checked' : ''}> Active (available for booking)</label>
       <div class="row" style="justify-content:flex-end"><button class="btn primary">Save</button></div></form>`);
     $('#rs-form').onsubmit = async (e) => {
@@ -395,7 +396,7 @@ const Bookings = (() => {
       }
       const addons = []; for (const line of (x.addons || '').split('\n').map(s => s.trim()).filter(Boolean)) { const def = /\*\s*$/.test(line); const [n, rt] = line.replace(/\*\s*$/, '').split('|').map(s => s.trim()); if (n) addons.push({ name: n, rate: round2(Number(rt) || 0), default: def }); }
       const uses = [...e.target.querySelectorAll('[data-uses]')].filter(c => c.checked).map(c => c.dataset.uses);
-      Object.assign(r, { addons, uses, name: x.name, kind: x.kind, rate: round2(x.rate), advance: round2(x.advance), capacity: Math.max(1, Number(x.capacity) || 1), color: x.color, slots, slotRates, notes: x.notes, active: x.active, timed: x.timed, duration: Math.min(12, Math.max(0.5, Number(x.duration) || 4)) });
+      Object.assign(r, { addons, uses, name: x.name, kind: x.kind, rate: round2(x.rate), advance: round2(x.advance), capacity: Math.max(1, Number(x.capacity) || 1), color: x.color, slots, slotRates, notes: x.notes, includes: String(x.includes || '').trim(), active: x.active, timed: x.timed, duration: Math.min(12, Math.max(0.5, Number(x.duration) || 4)) });
       if (isNew) { r.id = U.uid(); db().resources.push(r); }
       await Store.commit(isNew ? 'RESOURCE_ADD' : 'RESOURCE_EDIT', `${r.name} rate ${r.rate} adv ${r.advance}`); m.close(); toast('Saved', 'ok'); done();
     };

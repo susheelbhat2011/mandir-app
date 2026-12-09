@@ -227,6 +227,11 @@ tr.void td{color:#999;text-decoration:line-through}
 .receipt .scan img{width:25mm;height:25mm}
 .receipt .r-note{border:1.5px solid #000;border-radius:3mm;text-align:center;margin-top:2mm;padding:1.5mm;font-size:10pt}
 .receipt .r-note .red{color:#e00000;font-weight:700}
+.receipt .r-chg{border:1px solid #000;border-radius:2mm;padding:1.2mm 2.5mm;margin:1.5mm 0;font-size:9pt;line-height:1.35;background:#fffaf2}
+.receipt .r-chg .ch-h{font-weight:700;font-size:9.5pt;display:flex;justify-content:space-between;gap:3mm;flex-wrap:wrap}
+.receipt .r-chg .ci{white-space:nowrap}.receipt .r-chg .op{margin:0 1.2mm;font-weight:700}
+.receipt .r-chg .tot b{color:#0a2a8a}.receipt .r-chg .ch-p{white-space:nowrap;font-weight:600}.receipt .r-chg .ch-p b{color:#0a2a8a}
+.receipt .r-chg .ch-x{color:#e00000;font-weight:700}
 .receipt .stamp{position:absolute;top:44%;left:30%;transform:rotate(-18deg);font-size:34pt;font-weight:900;border:4px solid;padding:0 6mm;opacity:.28;letter-spacing:4px}
 .receipt .stamp.void{color:#c00} .receipt .stamp.dup{color:#555;font-size:24pt}
 .receipt .meta{position:absolute;bottom:1mm;right:3mm;font-size:6.5pt;color:#777}
@@ -247,6 +252,21 @@ tr.void td{color:#999;text-decoration:line-through}
   .receipt .amt-box{height:11mm}
   .receipt .bank{font-size:8.5pt}
   .receipt .r-note{font-size:9pt;padding:1mm}
+  .receipt.has-chg .r-logo{width:16mm;height:16mm}
+  .receipt.has-chg .r-title .t1{font-size:16pt}
+  .receipt.has-chg .r-qr img,.receipt.has-chg .scan img{width:16mm;height:16mm}
+  .receipt.has-chg .line{margin:1mm 0}
+  .receipt.has-chg .r-mid{margin:1mm 0}
+  .receipt.has-chg .r-chg{font-size:8pt;padding:.8mm 2mm;margin:1mm 0}
+  .receipt.has-chg .r-chg .ch-h{font-size:8.5pt}
+  .receipt.has-chg .amt-box{height:10mm}
+  .receipt.has-chg .sign .by{margin:3mm 0 1mm}
+  .receipt.has-chg{font-size:10pt;padding:2.5mm 5mm}
+  .receipt.has-chg .r-title div{line-height:1.2}
+  .receipt.has-chg .r-title div[style*='14pt']{font-size:12pt!important}
+  .receipt.has-chg .r-foot,.receipt.has-chg .r-note{margin-top:1mm}
+  .receipt.has-chg .bank{line-height:1.25}
+  .receipt.has-chg .r-note{padding:.6mm 1mm}
   .receipt:last-child{page-break-after:auto;break-after:auto}
   #print-area.report{font-size:10pt}
 }

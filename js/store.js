@@ -88,6 +88,7 @@ const Store = (() => {
         receiptPrefix: 'SGSMT', bookingPrefix: 'BK', voucherPrefix: 'PV', yearEndCash: 5000, cashAlert: 50000, expenseApprovalLimit: 5000, reminders: [], receiptDigits: 5, bookingDigits: 4, numberStart: {}, approvalMode: 'all',
         note1: 'Please avoid making online donations via credit cards, as additional processing charges apply.',
         note2: 'This receipt is invalid in case of non-realization of Cheque/Money Instruments',
+        bookingExtraNote: 'Any service or facility not listed above as included (e.g. Acharya, extra sevadar, catering, decoration, extra hours) is charged additionally and payable separately.',
         pan: 'ABDTS6017P', exemption80G: '',
         logo: null, qrPay: null, qrVisit: null,
         sessionMinutes: 15, backdateDays: 7,
@@ -331,6 +332,8 @@ const Store = (() => {
         for (const b of db.bookings || []) if (b.resourceId === r.id && b.slot === old) b.slot = 'Morning';
       }
     }
+    // booking receipts list what the charge includes: taken once from the item's notes ("Includes …" / "Facilities: …"); editable in Bookings → Venues & pujas
+    for (const r of db.resources || []) if (r.includes === undefined) { const m = String(r.notes || '').match(/(?:includes|facilities:)\s*([^.(]+)/i); r.includes = m ? m[1].trim().replace(/[,;]\s*$/, '') : ''; }
     // trustee designations: configurable list (Trustees → Designations); any designation already on a trustee is kept in the list
     if (!Array.isArray(s.trusteeDesignations) || !s.trusteeDesignations.length) s.trusteeDesignations = ['Chairman / President', 'Vice-President', 'Secretary', 'Joint Secretary', 'Treasurer', 'Managing Trustee', 'Founder Trustee', 'Trustee', 'Other'];
     if (!Array.isArray(s.retiredDesignations)) s.retiredDesignations = [];

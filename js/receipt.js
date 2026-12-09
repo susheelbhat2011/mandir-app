@@ -40,7 +40,40 @@ const Receipt = (() => {
     const line = esc(unit.repeat(Math.max(3, Math.ceil(160 / unit.length))));
     return `<div class="wm${page ? ' wm-page' : ''}" aria-hidden="true"><img class="wm-logo" src="${esc(logo)}" alt=""><div class="wm-text">${Array.from({ length: page ? 22 : 11 }, (_, i) => `<div${i % 2 ? ' style="margin-left:-60px"' : ''}>${line}</div>`).join('')}</div></div>`;
   }
+  /** receipts for a booking payment: what the charge is made of, what it includes, what was paid up to this receipt,
+   *  and a clear note that other services are charged additionally */
+  function charges(d) {
+    if (!d.bookingId) return null;
+    const db = Store.db, b = (db.bookings || []).find(x => x.id === d.bookingId); if (!b) return null;
+    const r = (db.resources || []).find(x => x.id === b.resourceId) || { name: 'Booking' };
+    const n = v => Number(v) || 0, rs = v => '₹' + n(v).toLocaleString('en-IN', { maximumFractionDigits: 2 });
+    const items = [[r.name + (b.slot ? ' (' + b.slot + ')' : ''), n(b.rate)], ...(b.addons || []).map(a => [a.name, n(a.rate)])];
+    const chosen = new Set((b.addons || []).map(a => String(a.name).toLowerCase()));
+    const notTaken = (r.addons || []).filter(a => !chosen.has(String(a.name).toLowerCase()) && Number(a.rate) > 0).map(a => [a.name, n(a.rate)]);
+    const total = Math.max(0, items.reduce((t, i) => t + i[1], 0) - n(b.discount));
+    const paid = (db.donations || []).filter(x => x.bookingId === b.id && x.status !== 'void' && x.chequeStatus !== 'bounced' && (x.createdAt || 0) <= (d.createdAt || Infinity)).reduce((t, x) => t + n(x.amount), 0);
+    const when = [fmtDate(b.date), b.slot, b.arrival && typeof Bookings !== 'undefined' ? 'arrival about ' + Bookings.fmtTime(b.arrival) : ''].filter(Boolean).join(' · ');
+    return { b, r, items, notTaken, discount: n(b.discount), total, paid, balance: Math.max(0, total - paid), when, rs,
+      includes: String(r.includes || '').trim(), extra: String(Store.db.settings.bookingExtraNote || '').trim() };
+  }
+  function chargesHTML(c) {
+    if (!c) return '';
+    const it = c.items.map(([nm, v]) => `<span class="ci">${esc(nm)} <b>${v ? c.rs(v) : /pay directly/i.test(nm) ? '' : 'pay directly'}</b></span>`).join('<span class="op">+</span>');
+    return `<div class="r-chg">
+      <div class="ch-h"><span>Booking ${esc(c.b.bookingNo || '')}: ${esc(c.r.name)} – ${esc(c.when)}</span><span class="ch-p">Paid incl. this receipt <b>${c.rs(c.paid)}</b> · Balance due <b>${c.rs(c.balance)}</b></span></div>
+      <div class="ch-l">Charges: ${it}${c.discount ? `<span class="op">−</span><span class="ci">Discount <b>${c.rs(c.discount)}</b></span>` : ''}<span class="op">=</span><span class="ci tot">Total <b>${c.rs(c.total)}</b></span></div>
+      ${c.includes ? `<div class="ch-l"><b>Included in the charge:</b> ${esc(c.includes)}.</div>` : ''}
+      ${c.notTaken.length ? `<div class="ch-l"><b>Not included (extra, if needed):</b> ${c.notTaken.map(([nm, v]) => esc(nm) + ' ' + c.rs(v)).join(', ')}.</div>` : ''}
+      ${c.extra ? `<div class="ch-x">⚠ ${esc(c.extra)}</div>` : ''}
+    </div>`;
+  }
+  function chargesText(c) {
+    if (!c) return '';
+    return `\nBooking ${c.b.bookingNo || ''}: ${c.r.name} – ${c.when}\nCharges: ${c.items.map(([nm, v]) => `${nm}${v ? ' ' + c.rs(v) : /pay directly/i.test(nm) ? '' : ' (pay directly)'}`).join(' + ')}${c.discount ? ' − discount ' + c.rs(c.discount) : ''} = Total ${c.rs(c.total)}\nPaid incl. this receipt ${c.rs(c.paid)} · Balance due ${c.rs(c.balance)}\n${c.includes ? 'Included in the charge: ' + c.includes + '.\n' : ''}${c.notTaken.length ? 'Not included (extra, if needed): ' + c.notTaken.map(([nm, v]) => nm + ' ' + c.rs(v)).join(', ') + '.\n' : ''}${c.extra ? '⚠ ' + c.extra + '\n' : ''}`;
+  }
+
   function html(d, { duplicate = false } = {}) {
+    const chg = charges(d);
     const tx = tax(d);
     const s = Store.db.settings;
     const logo = s.logo || 'assets/logo.png', qrPay = s.qrPay || 'assets/qr-payment.png', qrVisit = s.qrVisit || 'assets/qr-visit.png';
@@ -49,7 +82,7 @@ const Receipt = (() => {
     const stamp = d.status === 'void' ? `<div class="stamp void">CANCELLED</div>`
       : d.chequeStatus === 'bounced' ? `<div class="stamp void">DISHONOURED</div>`
       : duplicate ? `<div class="stamp dup">DUPLICATE</div>` : '';
-    return `<div class="receipt">
+    return `<div class="receipt${chg ? ' has-chg' : ''}">
       ${watermark(d.receiptNo)}${stamp}
       <div class="r-head">
         <img class="r-logo" src="${esc(logo)}" alt="">
@@ -75,6 +108,7 @@ const Receipt = (() => {
         drawn on ${fi(d.bankDrawn, 32)}</div>`
       : `<div class="line">by Cash/UPI/Cheque No. ${fi(instrText, 64)}</div>`}
       <div class="line">on account of ${fi(onAccount(d), 85)}</div>
+      ${chargesHTML(chg)}
       <div class="r-foot">
         <div>
           <div class="amt-box"><div class="rs">₹</div><div class="val">${esc(Number(d.amount).toLocaleString('en-IN', { minimumFractionDigits: 2 }))}</div></div>
@@ -101,7 +135,7 @@ const Receipt = (() => {
 
   function shareText(d) {
     const s = Store.db.settings;
-    return `🙏 ${s.trustName}\nReceipt No: ${d.receiptNo}\nDate: ${fmtDate(d.date)}\nReceived with thanks from ${d.name} the sum of ${inr(d.amount)} (${d.amountWords}) by ${d.mode}${d.chequeNo ? ' No. ' + d.chequeNo : ''} on account of ${onAccount(d)}.\n${tax(d).g80 ? tax(d).g80 + '\n' : ''}${/cheque|check|draft|\bd\.?d\b/i.test(d.mode) ? s.note2 + '\n' : ''}Thank you for your generous support.`;
+    return `🙏 ${s.trustName}\nReceipt No: ${d.receiptNo}\nDate: ${fmtDate(d.date)}\nReceived with thanks from ${d.name} the sum of ${inr(d.amount)} (${d.amountWords}) by ${d.mode}${d.chequeNo ? ' No. ' + d.chequeNo : ''} on account of ${onAccount(d)}.\n${chargesText(charges(d))}${tax(d).g80 ? tax(d).g80 + '\n' : ''}${/cheque|check|draft|\bd\.?d\b/i.test(d.mode) ? s.note2 + '\n' : ''}Thank you for your generous support.`;
   }
   // ---- receipt as an image (PNG) for WhatsApp / email ----
   let h2c = null;
@@ -119,7 +153,7 @@ const Receipt = (() => {
   /** PNG File of the receipt exactly as printed (never marked DUPLICATE – it is the donor's copy) */
   function image(d) {
     const s = Store.db.settings;
-    const key = JSON.stringify([d, s.wmOn, s.wmText, s.panStatus, s.pan, s.g80Status, s.g80Urn, s.g80From, s.g80To, s.trustName, s.logo, s.qrPay, s.qrVisit, s.note1, s.note2]);
+    const key = JSON.stringify([d, s.wmOn, s.wmText, s.panStatus, s.pan, s.g80Status, s.g80Urn, s.g80From, s.g80To, s.trustName, s.logo, s.qrPay, s.qrVisit, s.note1, s.note2, s.bookingExtraNote, charges(d) && [charges(d).paid, charges(d).total, charges(d).includes, charges(d).when]]);
     if (cache.key === key) return cache.p;
     const p = (async () => {
       const lib = await loadH2C();
@@ -288,5 +322,5 @@ const Receipt = (() => {
   const email = (d) => send(d, 'mail');
   async function saveImage(d) { try { download(await image(d)); } catch (e) { U.toast(e.message, 'bad'); } }
 
-  return { watermark, html, print, whatsapp, email, shareText, tax, onAccount, image, saveImage, pick, sentHTML, sentLog, waTarget, notOnWhatsApp };
+  return { watermark, html, charges, print, whatsapp, email, shareText, tax, onAccount, image, saveImage, pick, sentHTML, sentLog, waTarget, notOnWhatsApp };
 })();

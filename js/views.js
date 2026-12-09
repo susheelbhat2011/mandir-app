@@ -844,6 +844,7 @@ const V = (() => {
         <p class="small" style="margin:-4px 0 10px">🏛️ The list of trustees (address, email, mobile, PAN, Aadhaar) is kept on its own screen: <a href="#/trustees">Settings → Trustees</a>.</p>
         <div class="grid g2">${f('bankAc', 'Bank A/C No.')}${f('ifsc', 'IFSC')}${f('bankName', 'A/C Name')}${f('bankBranch', 'Bank & Branch')}</div>
         ${f('note1', 'Footer note (red)')}${f('note2', 'Footer note 2')}
+        ${f('bookingExtraNote', 'Booking receipts – note on additional charges (printed under the included services)')}
         <div class="grid g2"><label>Security watermark on receipts, vouchers and printed reports<select name="wmOn">${popts([['on', 'On – logo and a faint diagonal line with the document number'], ['off', 'Off']], s.wmOn === 'off' ? 'off' : 'on')}</select></label>
           ${f('wmText', 'Watermark text (empty = trust name)', 'maxlength="60" placeholder="' + esc(s.trustName || '') + '"')}</div>
         <div class="row" style="align-items:flex-start">${img('logo', 'Logo', 'assets/logo.png')}${img('qrPay', 'Payment QR', 'assets/qr-payment.png')}${img('qrVisit', 'Visit QR', 'assets/qr-visit.png')}</div></div>
