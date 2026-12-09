@@ -147,6 +147,7 @@ const V = (() => {
       can('donate') && ['#/donate', '🙏', 'New Donation', 'primary'],
       can('expense') && ['#/expenses', '💸', 'Expense voucher'],
       paytmN && ['#/paytm', '📲', `Paytm receipts <b class="dh-n">${paytmN}</b>`],
+      ['#payqr', '📱', 'Payment QR'],
       ['#/calendar', '📅', 'Booking Calendar'],
       ['#/receipts', '🧾', 'Receipts'],
       ['#/flowcharts', '🗺️', 'How it works', 'ghost'],
@@ -241,6 +242,7 @@ const V = (() => {
           <label>Reference shown in bank / Paytm (optional)<input name="bankNote" maxlength="60" placeholder="for reconciliation"></label>
         </div>
         <div class="amount-words" id="amount-words"></div>
+        <div class="pq-inline hidden" id="don-qr"><button type="button" class="btn" data-payqr data-amount-from="#f-amount">📱 Show payment QR to the devotee</button> <span class="small muted">opens the trust's QR full-screen, with the amount</span></div>
         <div class="grid g4 hidden" id="cheque-fields">
           <label>Cheque / DD No. *<input name="chequeNo" id="f-chq" inputmode="numeric" maxlength="12"><span class="small" id="chq-hint"></span></label>
           <label>Cheque date *<input name="chequeDate" type="date"></label>
@@ -259,6 +261,7 @@ const V = (() => {
         <div class="row" style="justify-content:flex-end"><button type="reset" class="btn">Clear</button><button class="btn primary" type="submit" id="don-save">Save &amp; Generate Receipt</button></div>
       </form>`;
     const f = $('#don-form'), mob = $('#f-mobile'), amt = $('#f-amount'), mode = $('#f-mode');
+    const qrMode = () => $('#don-qr').classList.toggle('hidden', !/upi|paytm|phonepe|gpay|google|bhim|qr|online/i.test(mode.value)); mode.addEventListener('change', qrMode); qrMode();
     const lookup = () => {
       const m = U.cleanMobile(mob.value); const st = $('#lookup-status');
       if (m.length < 10) { st.innerHTML = ''; return; }
@@ -826,6 +829,7 @@ const V = (() => {
       <div class="card"><h3>Trust details (printed on receipts)</h3><div class="grid g2">
         ${f('trustName', 'Trust name')}${f('regdSuffix', 'Suffix (e.g. (Regd.))')}${f('regdNo', 'Registration No.')}${f('contact', 'Contact line')}</div>
         ${f('address', 'Address')}
+        <p class="small" style="margin:-4px 0 10px">🏛️ The list of trustees (address, email, mobile, PAN, Aadhaar) is kept on its own screen: <a href="#/trustees">Settings → Trustees</a>.</p>
         <div class="grid g2">${f('bankAc', 'Bank A/C No.')}${f('ifsc', 'IFSC')}${f('bankName', 'A/C Name')}${f('bankBranch', 'Bank & Branch')}</div>
         ${f('note1', 'Footer note (red)')}${f('note2', 'Footer note 2')}
         <div class="grid g2"><label>Security watermark on receipts, vouchers and printed reports<select name="wmOn">${popts([['on', 'On – logo and a faint diagonal line with the document number'], ['off', 'Off']], s.wmOn === 'off' ? 'off' : 'on')}</select></label>

@@ -11,7 +11,7 @@ const App = (() => {
   function can(p) { const s = Store.session; if (!s) return false; const list = PERMS[s.role] || []; return list.includes('*') || list.includes(p); }
 
   const ROUTES = {
-    dashboard: V.dashboard, donate: V.donate, receipts: V.receipts, devotees: V.devotees, calendar: Bookings.calendar, bookings: Bookings.list, mis: MIS.donors, analysis: MIS.expenses, reconcile: Recon.view, audited: Audited.view, categorise: Categorise.view, cloud: CloudView.view, approvals: Approvals.view, paytm: UpiReceipts.view, expenses: Finance.expenses, yearend: Finance.yearEnd, help: Help.view, flowcharts: Help.charts, security: Security.view, heads: Finance.heads,
+    dashboard: V.dashboard, donate: V.donate, receipts: V.receipts, devotees: V.devotees, calendar: Bookings.calendar, bookings: Bookings.list, mis: MIS.donors, analysis: MIS.expenses, reconcile: Recon.view, audited: Audited.view, categorise: Categorise.view, cloud: CloudView.view, approvals: Approvals.view, paytm: UpiReceipts.view, expenses: Finance.expenses, yearend: Finance.yearEnd, help: Help.view, flowcharts: Help.charts, security: Security.view, trustees: Trustees.view, heads: Finance.heads,
     accounts: V.accounts, import: V.importView, reports: V.reports, settings: V.settings, users: V.users, backup: V.backup, audit: V.audit,
   };
 
@@ -205,6 +205,14 @@ const App = (() => {
     localStorage.setItem(k, '1');
     if (await U.ask('Quicker sign-in', 'Would you like to sign in on this device with a <b>6-digit passcode</b> next time, instead of typing your full password? (You can change this any time by clicking your name at the top.)', { okText: 'Set passcode' })) mySignIn();
   }
+
+  // ---- 📱 payment QR: any element with data-payqr (top bar, menu, dashboard, New Donation) ----
+  document.addEventListener('click', (e) => {
+    const a = e.target.closest('[data-payqr], a[href="#payqr"]'); if (!a || !Store.session) return;
+    e.preventDefault(); $('#sidebar') && $('#sidebar').classList.remove('open');
+    const from = a.dataset.amountFrom && document.querySelector(a.dataset.amountFrom);
+    PayQR.show(from ? Number(from.value) || 0 : 0);
+  });
 
   // ---- watermark on every printed report / statement page ----
   window.addEventListener('beforeprint', () => {

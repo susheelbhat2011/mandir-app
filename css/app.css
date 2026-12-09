@@ -388,3 +388,21 @@ a.btn{text-decoration:none}
 .wm-page .wm-logo{width:110mm;height:110mm;opacity:.06}
 #print-area.report{position:relative}
 #print-area.report>*:not(.wm){position:relative;z-index:1}
+.mono{font-family:ui-monospace,Consolas,monospace;font-size:12.5px;letter-spacing:.3px}
+.tr-table td{vertical-align:top}
+
+/* 📱 payment QR overlay */
+.pq{position:fixed;inset:0;z-index:200;background:rgba(40,8,14,.72);display:flex;align-items:center;justify-content:center;padding:16px;backdrop-filter:blur(3px)}
+.pq-card{position:relative;background:#fff;border-radius:20px;padding:22px 24px 16px;width:min(560px,100%);max-height:100%;overflow:auto;text-align:center;box-shadow:0 20px 60px rgba(0,0,0,.35)}
+.pq:fullscreen{background:#fff}.pq:fullscreen .pq-card{box-shadow:none;width:min(720px,100%)}
+.pq-x{position:absolute;right:12px;top:10px;border:0;background:#f4efeb;width:34px;height:34px;border-radius:50%;font-size:16px;cursor:pointer}
+.pq-head{display:flex;align-items:center;gap:12px;text-align:left;margin:0 30px 12px 0}.pq-head img{width:48px;height:48px}.pq-head b{display:block;color:var(--brand);font-size:17px;line-height:1.2}.pq-head span{font-size:13px;color:#6b6460}
+.pq-qr{display:block;margin:4px auto 8px;width:min(400px,78vw,58vh);height:auto;aspect-ratio:1;object-fit:contain;border:1px solid #eee;border-radius:12px;padding:8px;background:#fff}
+.pq-amt{font-size:22px;margin:4px 0}.pq-amt b{color:#0a7d27}.pq-amt small{display:block;font-size:12px;color:#857b75}
+.pq-apps{font-size:12.5px;color:#6b6460;margin:4px 0 8px}
+.pq-bank{text-align:left;font-size:13px;background:#fbf6f1;border-radius:10px;padding:8px 12px;margin:6px 0}.pq-bank summary{cursor:pointer;font-weight:600}.pq-bank div{margin-top:6px;line-height:1.55}
+.pq-btns{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin:10px 0 6px}
+.pq-tip{font-size:12px;color:#857b75;margin:6px 0 0}
+.pq-inline{margin:-4px 0 12px}
+@media (max-width:700px){.pq-top span{display:none}.pq-card{padding:18px 14px 12px}.pq-qr{width:min(330px,80vw)}}
+@media print{#print-area.pq-print .pq-card{box-shadow:none;margin:0 auto;border:1.5px solid #000}#print-area.pq-print .pq-x,#print-area.pq-print .pq-btns,#print-area.pq-print .pq-tip{display:none}#print-area.pq-print .pq-bank{display:block}#print-area.pq-print .pq-bank div{display:block}}

@@ -90,6 +90,7 @@
     <div class="brand"><b id="brand-name">Shree Gauri Shankar Mandir Trust</b><span class="small" id="brand-sub">Regd. No. 11131</span></div>
     <div class="spacer"></div>
     <a href="#/cloud" class="cloud-chip hidden" id="cloud-chip" title="Cloud sync status"></a>
+    <button class="btn ghost pq-top" data-payqr id="payqr-top" title="Show the payment QR to a devotee">📱 <span>Pay QR</span></button>
     <a class="btn ghost" href="#/help" id="help-top" style="text-decoration:none" title="How to use this software">❓ Help</a>
     <button class="btn ghost install-btn hidden" id="install-btn-top" title="Put an app icon on this computer / phone">📲 Install app</button>
     <span class="user-chip" id="user-chip"></span>
@@ -100,6 +101,7 @@
     <a href="#/help" data-route="help">❓ Help – how to use</a>
     <a href="#/flowcharts" data-route="flowcharts">🗺️ Flowcharts</a>
     <a href="#/donate" data-route="donate" data-perm="donate">🙏 New Donation</a>
+    <a href="#payqr" data-payqr>📱 Payment QR (show / send)</a>
     <a href="#/paytm" data-route="paytm" data-perm="donate">📲 Receipts from Paytm</a>
     <a href="#/expenses" data-route="expenses" data-perm="expense">💸 Expenses / Vouchers</a>
     <a href="#/receipts" data-route="receipts">🧾 Receipts</a>
@@ -117,6 +119,7 @@
     <a href="#/reports" data-route="reports">📈 Reports</a>
     <a href="#/yearend" data-route="yearend" data-perm="expense">📅 Year-end &amp; Reminders</a>
     <a href="#/settings" data-route="settings" data-perm="settings">⚙️ Settings</a>
+    <a href="#/trustees" data-route="trustees" data-perm="accounts">🏛️ Trustees</a>
     <a href="#/users" data-route="users" data-perm="users">🔐 Users</a>
     <a href="#/approvals" data-route="approvals">✅ Approvals</a>
     <a href="#/cloud" data-route="cloud">☁️ Cloud Sync</a>
@@ -157,6 +160,8 @@
 <script src="js/finance.js"></script>
 <script src="js/help.js"></script>
 <script src="js/security.js"></script>
+<script src="js/trustees.js"></script>
+<script src="js/payqr.js"></script>
 <script src="js/app.js"></script>
 <script>if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));</script>
 </body>
