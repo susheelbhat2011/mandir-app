@@ -294,7 +294,7 @@ const Store = (() => {
 
   /** Official rate list of the trust (RATE_LIST_GSMT): "minimum applicable charges for using Mandir premises". */
   function officialResources() {
-    const SEV = { name: 'Sevadar (on call – pay directly)', rate: 0, default: true };
+    const SEV = { name: 'Sevadar (Pay directly)', rate: 0, default: true };
     const yag = U.uid(), hall = U.uid(), kit = U.uid();
     const note = 'Booking is confirmed only after the payment is received.';
     return [
@@ -338,8 +338,12 @@ const Store = (() => {
     // Bookings already made keep the amount they were given.
     if (!s.sevadarDirect) {
       s.sevadarDirect = true;
-      for (const r of db.resources || []) for (const a of r.addons || []) if (/^\s*seva\s*dar/i.test(a.name) && !/pay directly|paid directly/i.test(a.name)) { a.name = 'Sevadar (on call – pay directly)'; a.rate = 0; }
+      for (const r of db.resources || []) for (const a of r.addons || []) if (/^\s*seva\s*dar/i.test(a.name) && !/pay directly|paid directly/i.test(a.name)) { a.name = 'Sevadar (Pay directly)'; a.rate = 0; }
     }
+    // wording: "Sevadar (on call – pay directly)" is now "Sevadar (Pay directly)" – in the rate list and on bookings
+    const sevOld = /^sevadar \(on call – pay directly\)$/i;
+    for (const r of db.resources || []) for (const a of r.addons || []) if (sevOld.test(a.name)) a.name = 'Sevadar (Pay directly)';
+    for (const b of db.bookings || []) for (const a of b.addons || []) if (sevOld.test(a.name)) a.name = 'Sevadar (Pay directly)';
     // second pass: the 10th Day Kriya must never keep a "Full Day" slot (catches records the first pass skipped,
     // e.g. with more than one slot, or brought back by an older device through cloud sync)
     for (const r of db.resources || []) {
