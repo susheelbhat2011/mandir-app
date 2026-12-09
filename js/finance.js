@@ -100,7 +100,7 @@ const Finance = (() => {
   function printVoucher(t) {
     const s = S(), cash = /^cash$/i.test(t.mode);
     const row = (k, v) => `<tr><th style="width:32%;text-align:left">${esc(k)}</th><td>${v}</td></tr>`;
-    const html = `<div class="voucher" style="border:1.5px solid #000;padding:14px 18px;max-width:180mm;margin:0 auto;font-family:Calibri,Arial,sans-serif">
+    const html = `<div class="voucher" style="position:relative;overflow:hidden;border:1.5px solid #000;padding:14px 18px;max-width:180mm;margin:0 auto;font-family:Calibri,Arial,sans-serif;background:#fff">${Receipt.watermark(t.voucherNo || '')}
       <div style="text-align:center"><div style="font-size:16pt;font-weight:700">${esc(s.trustName)} ${esc(s.regdSuffix || '')}</div><div style="font-size:9pt">${esc(s.address || '')}</div>
       <div style="font-size:13pt;font-weight:700;margin-top:8px;letter-spacing:1px">${t.type === 'income' ? 'RECEIPT VOUCHER' : 'PAYMENT VOUCHER'}${t.status === 'void' ? ' – CANCELLED' : t.status === 'pending' ? ' – AWAITING APPROVAL' : ''}</div></div>
       <div style="display:flex;justify-content:space-between;margin:10px 0 6px"><b>No. ${esc(t.voucherNo || '—')}</b><b>Date: ${esc(fmtDate(t.date))}</b></div>

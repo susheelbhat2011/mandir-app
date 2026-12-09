@@ -376,3 +376,15 @@ a.btn{text-decoration:none}
 .sec-ic{flex:0 0 18px;font-weight:700}.sec-ok .sec-ic{color:#0a7d27}.sec-warn .sec-ic{color:#d98a00}.sec-bad .sec-ic{color:#c62828}
 .badge.bad{background:#fdeaea;color:#c62828}
 .sec-exp{display:flex;flex-wrap:wrap;align-items:flex-end;gap:10px;margin-top:8px}.sec-exp label{margin:0;font-size:12px}.sec-exp input{width:auto;min-width:170px}.sec-exp a{font-size:12.5px}
+
+/* security watermark (receipts, vouchers, printed reports) */
+.wm{position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:0;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.wm-logo{position:absolute;left:50%;top:50%;width:64mm;height:64mm;object-fit:contain;transform:translate(-50%,-50%);opacity:.075}
+.wm-text{position:absolute;left:-40%;top:-60%;width:180%;height:220%;transform:rotate(-24deg);display:flex;flex-direction:column;justify-content:space-around;
+  color:rgba(200,16,46,.085);font:800 10.5pt/1 Calibri,"Segoe UI",Arial,sans-serif;letter-spacing:2px;white-space:nowrap;text-transform:uppercase}
+.receipt>*:not(.wm):not(.stamp),.voucher>*:not(.wm){position:relative;z-index:1}
+.receipt .stamp{z-index:2}
+.wm-page{position:fixed}
+.wm-page .wm-logo{width:110mm;height:110mm;opacity:.06}
+#print-area.report{position:relative}
+#print-area.report>*:not(.wm){position:relative;z-index:1}

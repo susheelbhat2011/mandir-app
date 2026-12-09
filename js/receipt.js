@@ -31,6 +31,15 @@ const Receipt = (() => {
   const fitClass = (t, cap = 70) => { const n = String(t || '').length, r = n / cap; return r <= 1 ? '' : r <= 1.15 ? 'fs1' : r <= 1.35 ? 'fs2' : 'fs3'; };
   const fi = (t, cap, style = '') => `<span class="fill-in wrap ${fitClass(t, cap)}"${style ? ` style="${style}"` : ''}>${esc(t || '')}</span>`;
 
+  /** faint security watermark: the trust's logo in the middle and a diagonal repeated line with the trust name and the
+   *  document's own number – a photocopy or an edited copy is easy to spot. Settings → Watermark switches it off / changes the text. */
+  function watermark(code = '', { page = false } = {}) {
+    const s = Store.db.settings; if (s.wmOn === 'off') return '';
+    const logo = s.logo || 'assets/logo.png', text = String(s.wmText || s.trustName || '').trim();
+    const unit = [text, code].filter(Boolean).join('  ·  ') + '  ·  ';
+    const line = esc(unit.repeat(Math.max(3, Math.ceil(160 / unit.length))));
+    return `<div class="wm${page ? ' wm-page' : ''}" aria-hidden="true"><img class="wm-logo" src="${esc(logo)}" alt=""><div class="wm-text">${Array.from({ length: page ? 22 : 11 }, (_, i) => `<div${i % 2 ? ' style="margin-left:-60px"' : ''}>${line}</div>`).join('')}</div></div>`;
+  }
   function html(d, { duplicate = false } = {}) {
     const tx = tax(d);
     const s = Store.db.settings;
@@ -41,7 +50,7 @@ const Receipt = (() => {
       : d.chequeStatus === 'bounced' ? `<div class="stamp void">DISHONOURED</div>`
       : duplicate ? `<div class="stamp dup">DUPLICATE</div>` : '';
     return `<div class="receipt">
-      ${stamp}
+      ${watermark(d.receiptNo)}${stamp}
       <div class="r-head">
         <img class="r-logo" src="${esc(logo)}" alt="">
         <div class="r-title">
@@ -110,7 +119,7 @@ const Receipt = (() => {
   /** PNG File of the receipt exactly as printed (never marked DUPLICATE – it is the donor's copy) */
   function image(d) {
     const s = Store.db.settings;
-    const key = JSON.stringify([d, s.panStatus, s.pan, s.g80Status, s.g80Urn, s.g80From, s.g80To, s.trustName, s.logo, s.qrPay, s.qrVisit, s.note1, s.note2]);
+    const key = JSON.stringify([d, s.wmOn, s.wmText, s.panStatus, s.pan, s.g80Status, s.g80Urn, s.g80From, s.g80To, s.trustName, s.logo, s.qrPay, s.qrVisit, s.note1, s.note2]);
     if (cache.key === key) return cache.p;
     const p = (async () => {
       const lib = await loadH2C();
@@ -279,5 +288,5 @@ const Receipt = (() => {
   const email = (d) => send(d, 'mail');
   async function saveImage(d) { try { download(await image(d)); } catch (e) { U.toast(e.message, 'bad'); } }
 
-  return { html, print, whatsapp, email, shareText, tax, onAccount, image, saveImage, pick, sentHTML, sentLog, waTarget, notOnWhatsApp };
+  return { watermark, html, print, whatsapp, email, shareText, tax, onAccount, image, saveImage, pick, sentHTML, sentLog, waTarget, notOnWhatsApp };
 })();

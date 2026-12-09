@@ -206,6 +206,12 @@ const App = (() => {
     if (await U.ask('Quicker sign-in', 'Would you like to sign in on this device with a <b>6-digit passcode</b> next time, instead of typing your full password? (You can change this any time by clicking your name at the top.)', { okText: 'Set passcode' })) mySignIn();
   }
 
+  // ---- watermark on every printed report / statement page ----
+  window.addEventListener('beforeprint', () => {
+    const a = document.getElementById('print-area'); if (!a || !Store.session || !a.classList.contains('report') || a.querySelector('.wm-page')) return;
+    a.insertAdjacentHTML('afterbegin', Receipt.watermark(`Printed ${U.fmtDate(U.today())} by ${Store.session.name || Store.session.username}`, { page: true }));
+  });
+
   // ---- install as an app (icon on desktop / home screen) ----
   let deferredInstall = null;
   const standalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;

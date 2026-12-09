@@ -828,6 +828,8 @@ const V = (() => {
         ${f('address', 'Address')}
         <div class="grid g2">${f('bankAc', 'Bank A/C No.')}${f('ifsc', 'IFSC')}${f('bankName', 'A/C Name')}${f('bankBranch', 'Bank & Branch')}</div>
         ${f('note1', 'Footer note (red)')}${f('note2', 'Footer note 2')}
+        <div class="grid g2"><label>Security watermark on receipts, vouchers and printed reports<select name="wmOn">${popts([['on', 'On – logo and a faint diagonal line with the document number'], ['off', 'Off']], s.wmOn === 'off' ? 'off' : 'on')}</select></label>
+          ${f('wmText', 'Watermark text (empty = trust name)', 'maxlength="60" placeholder="' + esc(s.trustName || '') + '"')}</div>
         <div class="row" style="align-items:flex-start">${img('logo', 'Logo', 'assets/logo.png')}${img('qrPay', 'Payment QR', 'assets/qr-payment.png')}${img('qrVisit', 'Visit QR', 'assets/qr-visit.png')}</div></div>
       <div class="card"><h3>Accounts &amp; security</h3><div class="grid g3">
         <label>Opening cash balance (₹)<input type="number" step="0.01" name="openingCash" value="${esc(s.openingCash)}"></label>
