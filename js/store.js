@@ -294,7 +294,7 @@ const Store = (() => {
 
   /** Official rate list of the trust (RATE_LIST_GSMT): "minimum applicable charges for using Mandir premises". */
   function officialResources() {
-    const SEV = { name: 'Sevadar (Pay directly)', rate: 0, default: true };
+    const SEV = { name: 'Sevadar (Pay directly)', rate: 0, default: false };
     const yag = U.uid(), hall = U.uid(), kit = U.uid();
     const note = 'Booking is confirmed only after the payment is received.';
     return [
@@ -344,6 +344,8 @@ const Store = (() => {
     const sevOld = /^sevadar \(on call – pay directly\)$/i;
     for (const r of db.resources || []) for (const a of r.addons || []) if (sevOld.test(a.name)) a.name = 'Sevadar (Pay directly)';
     for (const b of db.bookings || []) for (const a of b.addons || []) if (sevOld.test(a.name)) a.name = 'Sevadar (Pay directly)';
+    // once: the Sevadar box starts unticked on new bookings (the trust can tick it by default again in Settings → Venues & pujas)
+    if (!s.sevadarUntick) { s.sevadarUntick = true; for (const r of db.resources || []) for (const a of r.addons || []) if (/^\s*seva\s*dar/i.test(a.name)) a.default = false; }
     // second pass: the 10th Day Kriya must never keep a "Full Day" slot (catches records the first pass skipped,
     // e.g. with more than one slot, or brought back by an older device through cloud sync)
     for (const r of db.resources || []) {
