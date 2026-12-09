@@ -59,12 +59,43 @@ const Help = (() => {
     { id: 'pw', c: 2, r: 0, k: 'check', t: '🔑 Only user passwords\nunlock the data' },
     { id: 'cl', c: 2, r: 1, k: 'store', t: '☁️ Cloud – Supabase or\nprivate GitHub (encrypted)' },
     { id: 'nw', c: 4, r: 1, k: 'src', t: 'New phone / computer\njoins with link code' },
-    { id: 'hs', c: 3, r: 2, k: 'store', t: 'History\nevery save kept (GitHub)' },
+    { id: 'hs', c: 2, r: 2, k: 'store', t: '🕘 Earlier versions kept\nGitHub: every save\nSupabase: 30 saves + 30 days', h: 78 },
+    { id: 'ev', c: 3, r: 2, t: '💾 Backup → Earlier versions\ndownload · add back missing' },
     { id: 'bf', c: 0, r: 3, k: 'doc', t: '💾 Backup file\ndownload every week' },
     { id: 'pd', c: 1, r: 3, k: 'out', t: 'Pen drive /\nGoogle Drive / email' },
-    { id: 'rs', c: 2, r: 3, t: '♻ Restore\non any device if needed' },
+    { id: 'rs', c: 2, r: 3, t: '♻ Restore – this device only\n(safety file saved first)' },
+    { id: 'un', c: 3, r: 3, k: 'check', t: '↩ Undo last restore\nputs the device back' },
   ], edges: [['c1', 'cl', '', { both: true }], ['c2', 'cl', 'sync both ways, ~20 s', { both: true }], ['c3', 'cl', '', { both: true }], ['cl', 'pw', '', { dash: true }],
-    ['nw', 'cl', 'link code', { color: '#b3001b' }], ['cl', 'hs', '', { dash: true }], ['c3', 'bf', '💾 Backup screen'], ['bf', 'pd'], ['pd', 'rs']] });
+    ['nw', 'cl', 'link code', { color: '#b3001b' }], ['cl', 'hs', '', { dash: true }], ['hs', 'ev'], ['c3', 'bf', '💾 Backup screen'], ['bf', 'pd'], ['pd', 'rs'], ['rs', 'un', '', { dash: true }]] });
+
+  const FLOW_RECOVER = () => flow({ cols: 6, rows: 3, nodes: [
+    { id: 'q', c: 0, r: 0, k: 'src', t: 'A record is missing\n(deleted by mistake)' },
+    { id: 'ev', c: 1, r: 0, t: '💾 Backup →\n🕘 Earlier versions' },
+    { id: 'op', c: 2, r: 0, t: 'Open a version from\nbefore it went missing' },
+    { id: 'ad', c: 3, r: 0, k: 'check', t: 'Tick → Add back\n(only adds, never removes)' },
+    { id: 'sy', c: 4, r: 0, k: 'store', t: '☁️ Synced to\nevery device' },
+    { id: 'au', c: 5, r: 0, k: 'store', t: '🕵️ Audit Log\nwho added it back' },
+    { id: 'dv', c: 0, r: 1, k: 'src', t: 'Phone / computer lost,\nbroken or browser cleared' },
+    { id: 'cn', c: 1, r: 1, t: '☁️ Connect this device\n(new device, link code)' },
+    { id: 'ok', c: 2, r: 1, k: 'out', t: 'Trust data back\nfrom the cloud' },
+    { id: 'cr', c: 0, r: 2, k: 'src', t: 'Cloud copy itself lost\n(rare)' },
+    { id: 'bf', c: 1, r: 2, k: 'doc', t: 'Latest 💾 backup file\nor earlier-version file' },
+    { id: 'sf', c: 2, r: 2, k: 'doc', t: 'SGSMT-safety file\nof the device saved first' },
+    { id: 'rs', c: 3, r: 2, t: '♻ Restore a backup\non that device' },
+    { id: 'nc', c: 4, r: 2, t: '☁️ Cloud Sync → connect\n(new cloud from this data)' },
+    { id: 'lc', c: 5, r: 2, k: 'out', t: 'New link code\nfor the other devices' },
+  ], edges: [['q', 'ev'], ['ev', 'op'], ['op', 'ad'], ['ad', 'sy'], ['sy', 'au'], ['dv', 'cn'], ['cn', 'ok'], ['cr', 'bf'], ['bf', 'sf'], ['sf', 'rs'], ['rs', 'nc'], ['nc', 'lc']] });
+
+  const FLOW_SOCIAL = () => flow({ cols: 7, rows: 2, cw: 180, w: 156, nodes: [
+    { id: 'id', c: 0, r: 0, k: 'src', t: 'Festival, appeal, heritage,\nKoshur word or recipe' },
+    { id: 'st', c: 1, r: 0, t: '📣 Content Studio\nchoose the type of post' },
+    { id: 'ck', c: 2, r: 0, k: 'check', t: 'Check sources & choose\nphrases / recipe notes' },
+    { id: 'ph', c: 3, r: 0, t: '📷 Picture: own photo,\nfree photo or drawing' },
+    { id: 'dr', c: 4, r: 0, k: 'doc', t: 'Draft: Facebook post,\narticle and image' },
+    { id: 'tr', c: 5, r: 0, k: 'check', t: '✅ Trustee approves\n(elder / cook check)' },
+    { id: 'fb', c: 6, r: 0, k: 'out', t: 'Facebook post\ncopy text + image' },
+    { id: 'wb', c: 6, r: 1, k: 'out', t: 'Website article\nGoDaddy blog, sources' },
+  ], edges: [['id', 'st'], ['st', 'ck'], ['ck', 'ph'], ['ph', 'dr'], ['dr', 'tr'], ['tr', 'fb'], ['tr', 'wb']] });
 
   const FLOW_FIX = () => flow({ cols: 5, rows: 2, nodes: [
     { id: 'w', c: 0, r: 0, k: 'src', t: 'Mistake noticed\nwrong receipt / entry' },
@@ -141,11 +172,15 @@ const Help = (() => {
     { id: 'yearend', icon: '📅', title: 'Year-end – 31 March and the dates after it', draw: FLOW_YEAREND,
       note: 'The cash reminder appears a month before 31 March so that the extra cash can be deposited in time. Confirm the tax dates with the CA each year.' },
     { id: 'device', icon: '📲', title: 'Adding a new computer or phone', draw: FLOW_DEVICE,
-      note: 'The administrator adds the user and shares the device link code; on the new device install the icon, choose “Connect this device”, paste the code and sign in with your own user ID. Never “Create administrator” or “Restore a backup” on a new device – that makes a separate copy that does not sync.' },
-    { id: 'data', icon: '☁️', title: 'Where the data is kept – sync and backups', draw: FLOW_DATA,
-      note: 'Each device keeps an encrypted copy; the cloud keeps all devices on the same data; the weekly backup file is the extra safety copy.' },
+      note: 'The administrator adds the user and shares the device link code; on the new device install the icon, choose “Connect this device”, paste the code and sign in with your own user ID. Never “Create administrator” or “Restore a backup” on a new device – that makes a separate copy that does not sync. If the device already had data, it is first saved to Downloads as an SGSMT-safety file.' },
+    { id: 'data', icon: '☁️', title: 'Where the data is kept – sync, backups and earlier versions', draw: FLOW_DATA,
+      note: 'Each device keeps an encrypted copy; the cloud keeps all devices on the same data and keeps earlier versions; the weekly backup file is the extra safety copy. A restore changes only the device it is done on – a device connected to the cloud is disconnected first – and the device’s own data is saved as an SGSMT-safety file before anything is replaced.' },
+    { id: 'recover', icon: '🛟', title: 'Getting data back – nothing is lost', draw: FLOW_RECOVER,
+      note: 'A record deleted by mistake: add it back from an earlier cloud version (only adds – nothing current is removed or changed). A lost device: connect a new one with the link code. Only if the cloud copy itself is lost: restore the latest backup file on one device and connect a new cloud from it. Restore and connect are refused while a device has changes not yet uploaded.' },
     { id: 'fix', icon: '✏️', title: 'Correcting a mistake', draw: FLOW_FIX,
       note: 'Nothing is ever deleted: a cancelled receipt or voided entry stays visible with its reason, and every step is in the Audit Log.' },
+    { id: 'social', icon: '📣', title: 'Social media posts – from idea to Facebook and the website', draw: FLOW_SOCIAL,
+      note: 'Opened from the menu (Trust → 📣 Social media posts) or the Dashboard; the Content Studio is a separate page on claude.ai and receives no data from this app. Koshur and recipe posts start by checking sources; a trustee approves every post.' },
   ];
 
   // ---------- links to the trust's Supabase project (or GitHub repository) ----------
@@ -194,10 +229,14 @@ const Help = (() => {
       <h4>2. Where the data is kept – sync and backups</h4>${FLOW_DATA()}
       <ul class="small"><li>Each device keeps its own <b>encrypted</b> copy, so work continues during a short internet cut.</li>
         <li>With Cloud Sync, all devices share one copy within about 20 seconds; receipt numbers are checked with the cloud before they are given.</li>
-        <li>Download a <b>backup file</b> every week (💾 Backup) and keep it on a pen drive / Google Drive – it can be restored on any device.</li></ul>
+        <li>Download a <b>backup file</b> every week (💾 Backup) and keep it on a pen drive / Google Drive. With Cloud Sync it holds the entries of all devices up to the last sync.</li>
+        <li>The cloud also keeps <b>earlier versions</b>; the administrator can download one or add back missing records (💾 Backup → 🕘 Earlier versions).</li>
+        <li>A <b>restore</b> changes only the device it is done on; the device's own data is saved first as an <b>SGSMT-safety</b> file, and <b>↩ Undo last restore</b> puts it back.</li></ul>
       <h4>3. A donation, a bill and the year-end</h4>${FLOW_DONATION()}${FLOW_EXPENSE()}${FLOW_YEAREND()}
       <h4>4. Correcting a mistake</h4>${FLOW_FIX()}
       <p class="small">Nothing is ever deleted: a cancelled receipt or voided entry stays visible with its reason, and every step is in the Audit Log.</p>
+      <h4>5. Getting data back – nothing is lost</h4>${FLOW_RECOVER()}
+      <h4>6. Social media posts</h4>${FLOW_SOCIAL()}
       ${legend()}` },
     { id: 'start', icon: '🚀', title: 'Getting started – signing in and moving around', roles: ALL, body: `
       <ol>
@@ -206,7 +245,7 @@ const Help = (() => {
         <li>At first sign-in you are asked to set your own password (at least 8 characters, with a letter and a number).</li>
         <li><b>Passcode:</b> the app offers a 6-digit passcode for quicker sign-in on your own phone / computer. Change it any time by clicking your name at the top, or <b>🔢 My sign-in / passcode</b> in the menu.</li>
         <li><b>App icon:</b> click <b>📲 Install app</b> at the top (or <b>📲 Install app icon</b> in the menu) to put the app on the desktop / home screen.</li>
-        <li><b>Moving around:</b> use the menu on the left (on a phone, the ☰ button). Every screen has <b>← Back</b> and <b>🏠 Home</b> at the top.</li>
+        <li><b>Moving around:</b> use the menu on the left (on a phone, the ☰ button; tap outside it to close). The menu is in sections – <b>Daily work</b>, <b>People &amp; bookings</b>, <b>Accounts</b>, <b>Reports &amp; year-end</b>, <b>Trust</b>, <b>Data &amp; security</b> and <b>Help</b>. Click a section name to fold or unfold it (remembered on that device); the section of the screen you are on always stays open, and you see only the sections your role uses. Every screen has <b>← Back</b> and <b>🏠 Home</b> at the top.</li>
         <li>If you leave a half-filled form, the app asks before throwing away what you typed.</li>
         <li>The app signs you out by itself after some minutes without use (set in Settings). Always click <b>Sign out</b> when you leave a shared computer.</li>
       </ol>
@@ -215,8 +254,8 @@ const Help = (() => {
     { id: 'roles', icon: '👥', title: 'Who can do what (roles)', roles: ALL, body: `
       <table><tr><th>Role</th><th>Can do</th></tr>
         <tr><td><b>Cashier</b></td><td>Issue donation receipts, receipts from Paytm, payment vouchers, bookings; add devotees; see receipts and the dashboard. Can back-date only a few days (Settings).</td></tr>
-        <tr><td><b>Accountant</b></td><td>Everything a cashier does, plus Accounts (income, expenses, cash ↔ bank), bank / Paytm tally, uploads, cancel receipts, cheque bounce, audit log, any date.</td></tr>
-        <tr><td><b>Administrator</b></td><td>Everything, plus Settings, Users, report access, approvals, cloud sync, going live.</td></tr>
+        <tr><td><b>Accountant</b></td><td>Everything a cashier does, plus Accounts (income, expenses, cash ↔ bank), bank / Paytm tally, uploads, cancel receipts, cheque bounce, audit log, any date; sees the Trustees register (view, print) and 📣 Social media posts.</td></tr>
+        <tr><td><b>Administrator</b></td><td>Everything, plus Settings, Users, report access, approvals, cloud sync, going live, trustees and their designations, restoring a backup, undo restore and 🕘 earlier cloud versions.</td></tr>
         <tr><td><b>Viewer</b></td><td>Looks at the dashboard, receipts and the reports allowed to them. Cannot change anything.</td></tr></table>
       <p>The administrator can also choose, for each user, which reports they may open (${go('users', 'Users')} → <b>Report access → Change</b>).</p>` },
 
@@ -357,7 +396,7 @@ const Help = (() => {
       <ol><li>Open <b>Google Chrome</b> or <b>Microsoft Edge</b> (not Firefox) and go to <b>https://susheelbhat2011.github.io/mandir-app/</b></li>
         <li><b>Install the icon:</b> click the install icon (monitor with a down-arrow) at the right of the address bar, or <b>⋮ → Cast, save and share → Install page as app</b> → <b>Install</b>. Use the “Mandir Trust” icon from now on.</li>
         <li>On <b>“Set up this device”</b> do <b>not</b> create an administrator – under “Already using the app?” click <b>☁️ Connect this device</b>.</li>
-        <li>Paste the link code (Ctrl+V) → <b>Connect</b> → wait for “Connected … user(s) downloaded”.</li>
+        <li>Paste the link code (Ctrl+V) → <b>Connect</b> → wait for “Connected … user(s) downloaded”. If the device already had data, it is first saved to Downloads as an <b>SGSMT-safety-before-connect</b> file.</li>
         <li><b>Sign in</b> with your own user ID and password; set your own password if asked.</li></ol>
       <h4>Part C – Android phone</h4>
       <ol><li>In WhatsApp / email, long-press the link code → <b>Copy</b>.</li>
@@ -375,7 +414,8 @@ const Help = (() => {
         <tr><td>“GitHub refused the access token”</td><td>The token expired or was changed – the administrator renews it and shares a fresh link code.</td></tr>
         <tr><td>“Wrong user ID or password”</td><td>Check the user ID on 🔐 Users, or ask the administrator to <b>Reset password</b>.</td></tr>
         <tr><td>No install option</td><td>Use Chrome / Edge on a computer or Android, Safari on iPhone. The app also works in the browser without installing.</td></tr>
-        <tr><td>The app looks old</td><td>Ctrl+Shift+R on a computer; close and reopen on a phone.</td></tr></table>
+        <tr><td>The app looks old</td><td>Ctrl+Shift+R on a computer; close and reopen on a phone.</td></tr>
+        <tr><td>“This device has … change(s) that are not in the cloud yet”</td><td>Sign in on that device with the internet on and wait for <b>☁️ Synced</b>, then connect again – this keeps those entries from being lost.</td></tr></table>
       <p class="warnbox">⚠ Never use <b>Create administrator</b> or <b>Restore a backup</b> to set up a new device – both make a separate copy that does not sync with the trust's data. Always use <b>☁️ Connect this device</b>.</p>` },
     { id: 'cloud', icon: '☁️', title: 'All devices on the same data (Cloud Sync) and backups', roles: ALL, body: () => `
       <ul>
@@ -395,15 +435,17 @@ const Help = (() => {
         <li><b>📤 Send to devotee</b> shares a picture of the QR (with the bank details) on WhatsApp / email; <b>⬇ Download</b> saves it; <b>🖨 Print</b> prints a small QR card; <b>⛶ Full screen</b> fills the screen. Esc or ✕ closes it.</li>
         <li>After the payment, issue the receipt with mode <b>UPI</b> and the UPI reference number. The QR picture is changed in <b>Settings → Trust details → Payment QR</b>.</li></ul>` },
     { id: 'trustees', icon: '🏛️', title: 'Trustees – the register of trustees', roles: ACC, body: () => `
-      <ul><li>${go('trustees', '🏛️ Trustees')} (menu, below Settings) keeps each trustee's <b>designation, father's / husband's name, address, mobile, email, PAN and Aadhaar</b>, the date they became a trustee (and ceased), and whether they sign for the bank.</li>
+      <ul><li>${go('trustees', '🏛️ Trustees')} (menu → <b>Trust</b>) keeps each trustee's <b>designation, father's / husband's name, address, mobile, email, PAN and Aadhaar</b>, the date they became a trustee (and ceased), and whether they sign for the bank.</li>
         <li><b>🏷 Designations</b> (administrator, on the Trustees screen) – add a designation (e.g. Patron), <b>rename</b> one (every trustee holding it changes too), move it up or down (this is the order of the register and the printed list), or <b>retire</b> one no longer used: it is not offered for new entries, but trustees who hold it keep it. Every change is in the Audit Log.</li>
         <li>The <b>administrator</b> adds and edits; the <b>accountant</b> can view, print and download the list (for the auditor / CA, Form 10A / 10AB, 10B, ITR-7). Everyone else does not see it.</li>
         <li>The app checks the mobile, email and PAN format, and the Aadhaar check digit, and warns about a duplicate PAN / Aadhaar.</li>
         <li><b>Aadhaar is always shown masked</b> (XXXX XXXX 1234). The administrator can click 👁 to see one number for 30 seconds; print / Excel give masked numbers unless the administrator chooses full numbers. Every reveal, change and download is in the Audit Log.</li>
         <li>When a trustee steps down, fill in <b>Ceased to be trustee on</b> rather than deleting – the history stays; tick <i>Show former trustees</i> to see them.</li></ul>` },
     { id: 'social', icon: '📣', title: 'Social media posts – the Content Studio', roles: ACC, body: () => `
-      <ul><li><b>📣 Social media posts ↗</b> (menu, below Trustees, and on the Dashboard) opens the trust's <b>Content Studio</b> on claude.ai in a new window. It is a separate page: nothing from this app (donors, receipts, accounts) is sent to it.</li>
-        <li>It drafts Facebook posts and website articles for festivals, donation appeals, the Kashmiri Pandit heritage series, Koshur language and Pandit recipes, with pictures and graphics. A trustee approves every post before it goes out.</li>
+      <ul><li><b>📣 Social media posts ↗</b> (menu → <b>Trust</b>, and on the Dashboard) opens the trust's <b>Content Studio</b> on claude.ai in a new window. It is a separate page: nothing from this app (donors, receipts, accounts) is sent to it.</li>
+        <li>It drafts Facebook posts and website articles for festivals, donation appeals, the Kashmiri Pandit heritage series, Koshur language and Pandit recipes, with pictures and graphics. A trustee approves every post before it goes out. ${go('flowcharts?chart=social', '🗺️ See it as a flowchart')}</li>
+        <li><b>Koshur and recipe posts start with “Check sources”:</b> phrases and dish notes found on the web, each with its source links, Claude's own suggestions marked “not yet checked”, and one-click links to check on the web. Tick what to use; the website article lists the sources.</li>
+        <li><b>Pictures:</b> the trust's own photos, free photos (search links to Wikimedia Commons, Unsplash, Pexels, Pixabay and Google Images – Creative Commons only; download, then upload with the credit), a drawn illustration, or an image made with an AI tool. Recipe posts can get the dish photo right in the Check sources step.</li>
         <li>To open it you need a free Claude account, and the administrator must share the Studio with you from its <b>Share</b> menu on claude.ai (trustees as Editors, volunteers as Contributors).</li>
         <li>Shown to the administrator and the accountant. Donation figures quoted in an appeal are typed into the Studio by hand – check them against ${go('reports', '📈 Reports')} first.</li></ul>` },
     { id: 'security', icon: '🛡️', title: 'Security check – RLS, keys, ownership and limits', roles: ADM, body: () => `
@@ -413,7 +455,7 @@ const Help = (() => {
         <tr><td>🔑 Keys</td><td>Only the publishable / anon key is on the devices – a <b>secret (service_role) key is refused</b> when connecting. The cloud sees the devices as “anon”. The vault token is long, and the cloud stores only its fingerprint.</td><td>Fine-grained token (one repository), no administrator scopes, and the expiry date.</td></tr>
         <tr><td>👤 Ownership</td><td>Tables and functions belong to the database owner; the app's functions are security-definer with a fixed search_path; internal functions cannot be called from outside.</td><td>Who owns the repository, and that the token can read and write.</td></tr>
         <tr><td>📏 Limits</td><td>Database space against the free 500 MB; one save at most 25 MB; history size; at most 3 data stores in the project.</td><td>Repository size (under 1 GB) and the hourly request limit.</td></tr></table>
-      <p class="small">Supabase projects need the setup script <b>version 3</b> for the full check – Cloud Sync shows the one-time update card until it is done.</p>` },
+      <p class="small">Supabase projects need the setup script <b>version 3</b> or later for the full check – Cloud Sync shows the one-time update card until it is done. <b>Version 4</b> also adds 🕘 Earlier versions on the Backup screen.</p>` },
     { id: 'trouble', icon: '🛠️', title: 'Problems and what to do', roles: ALL, body: `
       <table><tr><th>Problem</th><th>What to do</th></tr>
         <tr><td>A new feature mentioned is not visible / the app looks old</td><td>Press <b>Ctrl+Shift+R</b> (computer) or close the app fully and open again (phone). Updates reach everyone within a few minutes.</td></tr>
@@ -424,7 +466,11 @@ const Help = (() => {
         <tr><td>“Not allowed” on a screen</td><td>Your role or report access does not include it – ask the administrator.</td></tr>
         <tr><td>Cash in hand / bank balance looks wrong</td><td>Check the opening balances in Settings, and that every deposit / withdrawal is recorded under Accounts → ⇄ Cash ↔ Bank. Compare with Reports → Cash Book.</td></tr>
         <tr><td>Wrong receipt or entry</td><td>Never issue a second receipt to “correct” it – cancel the wrong one (with reason) and issue a new one.</td></tr>
-        <tr><td>Change is “waiting for approval”</td><td>Ask the other administrator to open ✅ Approvals.</td></tr></table>` },
+        <tr><td>Change is “waiting for approval”</td><td>Ask the other administrator to open ✅ Approvals.</td></tr>
+        <tr><td>A file <b>SGSMT-safety-….sgsmt</b> appeared in Downloads</td><td>The app saved this device's data before a restore, an undo or connecting to the cloud. Keep it with the backups – it can be restored like any backup.</td></tr>
+        <tr><td>“This device has … change(s) that are not in the cloud yet”</td><td>Restore / connect waits until those entries are uploaded, so they are not lost. Turn the internet on, sign in and wait for <b>☁️ Synced</b>, then try again.</td></tr>
+        <tr><td>A receipt, devotee or other record disappeared</td><td>The administrator opens 💾 Backup → <b>🕘 Earlier versions</b> → a version from before → ticks it → <b>Add back</b>. Nothing current is removed.</td></tr>
+        <tr><td>“The cloud needs the updated setup script (version 4)”</td><td>Supabase only: SQL Editor → New query → paste the new <b>supabase/setup.sql</b> → Run. It keeps all data.</td></tr></table>` },
   ];
 
   let roleOnly = true;
