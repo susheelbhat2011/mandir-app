@@ -507,7 +507,7 @@ td.in-c{white-space:nowrap}
 .hero-feats{grid-template-columns:1fr 1fr;max-width:560px}
 .hero-feats li{padding:10px 12px;gap:10px}
 .auth-photo{display:none}
-@media (max-height:860px) and (min-width:881px){.hero-tag{display:none}.hero-feats small{display:none}}
+@media (max-height:720px) and (min-width:881px){.hero-feats small{display:none}}
 @media (max-width:880px){
   .auth-photo{display:block;margin:-24px -20px 16px;aspect-ratio:2/1;overflow:hidden;border-radius:16px 16px 0 0}
   .auth-photo img{display:block;width:100%;height:100%;object-fit:cover}
@@ -519,3 +519,26 @@ td.in-c{white-space:nowrap}
 
 #logout-btn .lo-ic{margin-right:5px}
 @media (max-width:900px){#logout-btn .lo-ic{margin:0}}
+
+/* sign-in on computers: full-screen temple photo (layout A) */
+@media (min-width:881px){
+  .auth-screen{position:relative;grid-template-columns:minmax(360px,560px) minmax(0,1fr) minmax(420px,470px);gap:0 32px;padding:0 48px 0 0;
+    background:#5e0716 url("../assets/temple.jpg") center 35%/cover no-repeat}
+  .auth-screen::before{content:"";position:absolute;inset:0;pointer-events:none;
+    background:linear-gradient(90deg,rgba(70,4,16,.93) 0%,rgba(110,8,26,.72) 27%,rgba(0,0,0,0) 47%,rgba(0,0,0,0) 62%,rgba(40,4,10,.5) 100%),linear-gradient(0deg,rgba(40,4,10,.55),transparent 35%)}
+  .auth-hero{background:none;grid-column:1;padding:40px 8px 30px 56px;z-index:1}
+  .auth-hero::before,.auth-hero::after{display:none}
+  .auth-hero .hero-photo{display:none}
+  .hero-title{text-shadow:0 2px 14px rgba(0,0,0,.35);font-size:40px}
+  .hero-mantra{background:rgba(0,0,0,.18)}
+  .hero-feats li{background:rgba(255,255,255,.12);border-color:rgba(255,255,255,.22);backdrop-filter:blur(6px)}
+  .auth-main{grid-column:3;position:relative;z-index:1;background:none;padding:40px 0 24px}
+  .auth-card{background:rgba(255,255,255,.97);box-shadow:0 24px 60px rgba(30,0,5,.35);border-color:rgba(255,255,255,.7)}
+  .auth-foot{color:rgba(255,255,255,.8);text-shadow:0 1px 4px rgba(0,0,0,.5)}
+}
+@media (min-width:881px) and (max-width:1180px){
+  .auth-screen{grid-template-columns:minmax(0,1fr) minmax(400px,440px);padding-right:32px}
+  .auth-main{grid-column:2}
+  .auth-screen::before{background:linear-gradient(90deg,rgba(70,4,16,.93) 0%,rgba(110,8,26,.75) 45%,rgba(40,4,10,.45) 100%)}
+  .hero-title{font-size:32px}
+}

@@ -113,7 +113,7 @@ const U = (() => {
 
   // ---- UI ----
   let toastTimer;
-  function toast(msg, kind = '') { const t = $('#toast'); t.textContent = msg; t.className = 'toast ' + kind; clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.add('hidden'), kind === 'bad' ? 5000 : 2800); }
+  function toast(msg, kind = '') { const t = $('#toast'); if (!t) return; t.textContent = msg; t.className = 'toast ' + kind; clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.add('hidden'), kind === 'bad' ? 5000 : 2800); }
   // ---- unsaved forms: warn before leaving a half-filled form ----
   const snap = new WeakMap(), submitted = new WeakMap();
   document.addEventListener('submit', (e) => { submitted.set(e.target, Date.now()); }, true);
