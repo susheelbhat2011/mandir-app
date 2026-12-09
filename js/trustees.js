@@ -10,7 +10,13 @@ const Trustees = (() => {
   const db = () => Store.db;
   const list = () => (db().trustees = db().trustees || []);
   const isAdmin = () => App.can('users');
-  const DESIG = ['Chairman / President', 'Vice-President', 'Secretary', 'Joint Secretary', 'Treasurer', 'Managing Trustee', 'Founder Trustee', 'Trustee', 'Other'];
+  // designations are configured by the administrator (🏷 Designations); the order here is the order of the register and printed list
+  const desig = () => db().settings.trusteeDesignations;
+  const retiredDesig = () => (db().settings.retiredDesignations = db().settings.retiredDesignations || []);
+  const rank = (d) => { const i = desig().indexOf(d); return i < 0 ? 999 : i; };
+  /** designations offered on the form: those in use, plus the trustee's own one even if retired */
+  const offered = (keep) => desig().filter(d => !retiredDesig().includes(d) || d === keep);
+  const holders = (d) => list().filter(t => t.designation === d);
 
   // Aadhaar: 12 digits, does not start with 0 or 1, Verhoeff check digit
   const VD = [[0,1,2,3,4,5,6,7,8,9],[1,2,3,4,0,6,7,8,9,5],[2,3,4,0,1,7,8,9,5,6],[3,4,0,1,2,8,9,5,6,7],[4,0,1,2,3,9,5,6,7,8],[5,9,8,7,6,0,4,3,2,1],[6,5,9,8,7,1,0,4,3,2],[7,6,5,9,8,2,1,0,4,3],[8,7,6,5,9,3,2,1,0,4],[9,8,7,6,5,4,3,2,1,0]];
@@ -30,11 +36,11 @@ const Trustees = (() => {
     if (!isAdmin() && !App.can('accounts')) return denied(el);
     let showFormer = false;
     const draw = () => {
-      const all = list().slice().sort((a, b) => (active(b) - active(a)) || (DESIG.indexOf(a.designation) - DESIG.indexOf(b.designation)) || a.name.localeCompare(b.name));
+      const all = list().slice().sort((a, b) => (active(b) - active(a)) || (rank(a.designation) - rank(b.designation)) || a.name.localeCompare(b.name));
       const rows = all.filter(t => showFormer || active(t));
       const cur = all.filter(active).length, former = all.length - cur;
       el.innerHTML = `<div class="card-head"><h2>🏛️ Trustees</h2><span class="muted">${cur} current${former ? ` · ${former} former` : ''}</span><div class="spacer"></div>
-          <button class="btn" id="tr-csv">⬇ Excel (CSV)</button> <button class="btn" id="tr-print">🖨 Print list</button> ${isAdmin() ? '<button class="btn primary" id="tr-add">+ Add trustee</button>' : ''}</div>
+          <button class="btn" id="tr-csv">⬇ Excel (CSV)</button> <button class="btn" id="tr-print">🖨 Print list</button> ${isAdmin() ? '<button class="btn" id="tr-desig">🏷 Designations</button> <button class="btn primary" id="tr-add">+ Add trustee</button>' : ''}</div>
         <div class="card"><p class="small muted" style="margin:0">The trust's register of trustees, used for the trust deed, bank mandates, audit and Income Tax filings (Form 10A / 10AB, 10B, ITR-7). Kept encrypted with the trust's data and synced to every device. Aadhaar numbers are shown masked; ${isAdmin() ? 'click 👁 to see one (recorded in the Audit Log)' : 'only the administrator can see a full number'}.</p>
           ${former ? `<label class="chk" style="margin:10px 0 0"><input type="checkbox" id="tr-former" ${showFormer ? 'checked' : ''}> Show former trustees too</label>` : ''}</div>
         <div class="card"><div class="table-wrap"><table class="tr-table"><thead><tr><th>#</th><th>Trustee</th><th>Contact</th><th>Address</th><th>PAN</th><th>Aadhaar</th><th>Since</th>${isAdmin() ? '<th></th>' : ''}</tr></thead><tbody>
@@ -49,6 +55,7 @@ const Trustees = (() => {
         </tbody></table></div></div>`;
       $('#tr-former') && ($('#tr-former').onchange = (e) => { showFormer = e.target.checked; draw(); });
       $('#tr-add') && ($('#tr-add').onclick = () => edit(null, draw));
+      $('#tr-desig') && ($('#tr-desig').onclick = () => designations(draw));
       $$('[data-edit]', el).forEach(b => b.onclick = () => edit(list().find(t => t.id === b.dataset.edit), draw));
       $$('[data-show]', el).forEach(b => b.onclick = async () => {
         const t = list().find(x => x.id === b.dataset.show), span = el.querySelector(`[data-aad="${t.id}"]`);
@@ -86,7 +93,7 @@ const Trustees = (() => {
     const m = modal(`<h3>${t ? 'Edit trustee' : 'Add trustee'}</h3>
       <form id="tr-form" autocomplete="off">
         <div class="grid g2">${f('name', 'Full name *', 'required maxlength="80"')}
-          <label>Designation<select name="designation">${DESIG.map(d => `<option ${d === (x.designation || 'Trustee') ? 'selected' : ''}>${esc(d)}</option>`).join('')}</select></label></div>
+          <label>Designation<select name="designation">${(() => { const cur = x.designation || (offered().includes('Trustee') ? 'Trustee' : offered()[0]); const opts = offered(cur); if (cur && !opts.includes(cur)) opts.push(cur); return opts.map(d => `<option value="${esc(d)}" ${d === cur ? 'selected' : ''}>${esc(d)}${retiredDesig().includes(d) ? ' (retired)' : ''}</option>`).join(''); })()}</select></label></div>
         ${f('relation', "Father's / Husband's name", 'maxlength="80" placeholder="as in PAN / trust deed"')}
         <label>Address<textarea name="address" rows="2" maxlength="300">${esc(x.address || '')}</textarea></label>
         <div class="grid g2">${f('mobile', 'Mobile', 'inputmode="numeric" maxlength="14" placeholder="10-digit mobile"')}${f('email', 'Email', 'type="email" maxlength="100"')}</div>
@@ -130,6 +137,58 @@ const Trustees = (() => {
       await Store.commit('TRUSTEE_DELETE', `${t.name} (${t.designation}) deleted from the register`);
       m.close(); toast('Deleted', 'ok'); done();
     });
+  }
+
+  /** 🏷 Designations – the administrator adds, renames, re-orders and retires the designations offered for trustees */
+  function designations(done) {
+    if (!isAdmin()) return toast('Only the administrator can change the designations.', 'bad');
+    let m;
+    const save = async (action, details) => { await Store.commit(action, details); toast('Saved', 'ok'); draw(); done(); };
+    const draw = () => {
+      const L = desig(), r = retiredDesig();
+      // the app has one dialog: ask() (rename / delete) replaces this window, so it is re-opened after every step
+      m = modal(`<h3>🏷 Trustee designations</h3>
+        <p class="small">These are offered when adding or editing a trustee, and set the order of the register and the printed list. <b>Rename</b> changes every trustee who holds it. <b>Retire</b> hides it for new entries; trustees who hold it keep it. A designation can be deleted only when no trustee (current or former) holds it.</p>
+        <form id="dg-add" class="row" autocomplete="off"><input name="name" maxlength="60" placeholder="New designation, e.g. Patron or Executive Member" style="flex:1"><button class="btn primary">+ Add</button></form>
+        <div class="table-wrap"><table><thead><tr><th>Order</th><th>Designation</th><th class="num">Trustees</th><th>Status</th><th></th></tr></thead><tbody id="dg-rows">
+        ${L.map((d, i) => { const n = holders(d).length, off = r.includes(d);
+          return `<tr class="${off ? 'void' : ''}"><td class="nowrap"><button class="btn sm" data-up="${i}" ${i ? '' : 'disabled'} title="Move up">↑</button><button class="btn sm" data-down="${i}" ${i < L.length - 1 ? '' : 'disabled'} title="Move down">↓</button></td>
+            <td><b>${esc(d)}</b></td><td class="num">${n}</td><td>${off ? '<span class="badge">retired</span>' : '<span class="badge ok">in use</span>'}</td>
+            <td class="nowrap"><button class="btn sm" data-ren="${i}">Rename</button> <button class="btn sm" data-ret="${i}">${off ? 'Restore' : 'Retire'}</button>${n ? '' : ` <button class="btn sm danger" data-del="${i}">Delete</button>`}</td></tr>`; }).join('')}
+        </tbody></table></div>
+        <div class="row" style="justify-content:flex-end;margin-top:10px"><button class="btn" id="dg-close">Close</button></div>`, { wide: true });
+      $('#dg-close').onclick = () => m.close();
+      $('#dg-add').onsubmit = async (e) => {
+        e.preventDefault(); const name = e.target.name.value.trim().replace(/\s+/g, ' ');
+        if (name.length < 2) return toast('Type the designation.', 'bad');
+        const same = L.find(d => d.toLowerCase() === name.toLowerCase()); if (same) return toast(`“${same}” is already in the list.`, 'bad');
+        L.push(name); await save('DESIGNATION_ADD', `Trustee designation “${name}” added`);
+      };
+      $('#dg-rows').onclick = async (e) => {
+        const d = e.target.dataset; if (!Object.keys(d).length) return;
+        if (d.up || d.down) { const i = +(d.up || d.down), j = i + (d.up ? -1 : 1); [L[i], L[j]] = [L[j], L[i]]; return save('DESIGNATION_ORDER', `Trustee designation “${L[j]}” moved ${d.up ? 'up' : 'down'}`); }
+        if (d.ret) { const x = L[+d.ret], ri = r.indexOf(x);
+          if (ri >= 0) { r.splice(ri, 1); return save('DESIGNATION_RESTORE', `Trustee designation “${x}” restored`); }
+          if (L.filter(y => !r.includes(y)).length <= 1) return toast('Keep at least one designation in use.', 'bad');
+          r.push(x); return save('DESIGNATION_RETIRE', `Trustee designation “${x}” retired`); }
+        if (d.del) { const x = L[+d.del];
+          if (holders(x).length) return toast('A trustee holds this designation – rename or retire it instead.', 'bad');
+          if (L.length <= 1) return toast('Keep at least one designation.', 'bad');
+          if (!(await ask('Delete designation', `Delete <b>${esc(x)}</b>? No trustee holds it.`, { danger: true, okText: 'Delete' }))) return draw();
+          L.splice(+d.del, 1); const ri = r.indexOf(x); if (ri >= 0) r.splice(ri, 1); return save('DESIGNATION_DELETE', `Trustee designation “${x}” deleted`); }
+        if (d.ren) {
+          const x = L[+d.ren], n = holders(x).length;
+          const name = await ask('Rename designation', `New name for <b>${esc(x)}</b>${n ? ` – the ${n} trustee${n === 1 ? '' : 's'} holding it will show the new name` : ''}.`, { input: 'New name', okText: 'Rename' });
+          if (!name) return draw(); const nn = String(name).trim().replace(/\s+/g, ' ');
+          if (nn === x) return draw();
+          if (L.some(y => y !== x && y.toLowerCase() === nn.toLowerCase())) { toast(`“${nn}” already exists.`, 'bad'); return draw(); }
+          const who = holders(x); for (const t of who) Object.assign(t, { designation: nn, updatedAt: Date.now(), updatedBy: Store.session.username });
+          L[+d.ren] = nn; const ri = r.indexOf(x); if (ri >= 0) r[ri] = nn;
+          return save('DESIGNATION_RENAME', `Trustee designation “${x}” → “${nn}” (${who.length} trustee${who.length === 1 ? '' : 's'} updated)`);
+        }
+      };
+    };
+    draw();
   }
 
   return { view, isAadhaar, maskAadhaar };

@@ -851,7 +851,7 @@ const V = (() => {
           ${f('g80Applied', 'Applied on', 'type="date"')}</div>
         <div class="grid g4">${f('g80Urn', '80G Unique Registration No. (URN)', 'maxlength="30" style="text-transform:uppercase"')}${f('g80Date', 'Approval date', 'type="date"')}${f('g80From', 'Valid from', 'type="date"')}${f('g80To', 'Valid up to', 'type="date"')}</div>
         <div id="st-tax-info" class="small"></div></div>
-      <div class="card"><h3>Lists</h3><div class="grid g4">${ta('donationPurposes', 'Donation purposes')}${ta('modes', 'Payment modes')}<div><b>Income and expense heads</b><p class="small">Add, rename, re-order, merge or retire them on <a href="#/heads">🗂️ Heads of Account</a>.</p></div></div>
+      <div class="card"><h3>Lists</h3><div class="grid g4">${ta('donationPurposes', 'Donation purposes')}${ta('modes', 'Payment modes')}<div><b>Income and expense heads</b><p class="small">Add, rename, re-order, merge or retire them on <a href="#/heads">🗂️ Heads of Account</a>.</p><p class="small"><b>Trustee designations</b> (Chairman, Treasurer…) are set on <a href="#/trustees">🏛️ Trustees → 🏷 Designations</a>.</p></div></div>
         <div class="grid g2">${ta('banks', 'Banks for cheque / DD “drawn on”')}<p class="small muted" style="align-self:center">The bank drop-down on the donation and booking payment screens shows these banks, after any bank already used on a receipt. Add, remove or re-order them here (one per line), then <b>Save settings</b>.</p></div></div>
       <div class="row" style="justify-content:flex-end"><button class="btn primary">Save settings</button></div></form>
       <div class="card" style="margin-top:16px" id="st-num"></div>

@@ -252,6 +252,10 @@ const Store = (() => {
     // default heads are added once only – a head the trust removes stays removed
     if (!s.headsInit) { s.headsInit = true; for (const c of ['Paytm / UPI Donations', 'Donation – Bank Transfer', 'Donation – Cheque']) if (!s.incomeCategories.includes(c)) s.incomeCategories.push(c); for (const c of ['Accounting Charges', 'Audit Fee', 'Bhandara']) if (!s.expenseCategories.includes(c)) s.expenseCategories.push(c); }
     if (!s.retiredHeads) s.retiredHeads = { expense: [], income: [] };
+    // trustee designations: configurable list (Trustees → Designations); any designation already on a trustee is kept in the list
+    if (!Array.isArray(s.trusteeDesignations) || !s.trusteeDesignations.length) s.trusteeDesignations = ['Chairman / President', 'Vice-President', 'Secretary', 'Joint Secretary', 'Treasurer', 'Managing Trustee', 'Founder Trustee', 'Trustee', 'Other'];
+    if (!Array.isArray(s.retiredDesignations)) s.retiredDesignations = [];
+    for (const t of db.trustees || []) if (t.designation && !s.trusteeDesignations.includes(t.designation)) s.trusteeDesignations.push(t.designation);
     if (!s.donationPurposes.includes('Kriya / Venue Booking')) s.donationPurposes.push('Kriya / Venue Booking');
     if (!s.pan) s.pan = 'ABDTS6017P';
     // PAN / 80G are under process with the department: nothing is printed until marked allotted / approved
