@@ -114,6 +114,22 @@ const Help = (() => {
     { id: 'it', c: 5, r: 1, k: 'check', t: '31 October\nincome tax return' },
   ], edges: [['r1', 'cp'], ['cp', 'dp'], ['dp', 'cl'], ['cl', 'bk'], ['bk', 'ca'], ['cl', 'bd'], ['bd', 'au'], ['au', 'it']] });
 
+  const FLOW_DEVICE = () => flow({ cols: 5, rows: 3, nodes: [
+    { id: 'us', c: 0, r: 0, t: '🔐 Users → + Add user\n(administrator, once)' },
+    { id: 'cs', c: 1, r: 0, t: '☁️ Cloud Sync →\nShow device link code' },
+    { id: 'lc', c: 2, r: 0, k: 'doc', t: 'Link code\nSGSMT1.…' },
+    { id: 'wa', c: 3, r: 0, k: 'out', t: 'Send to the person\nWhatsApp / email' },
+    { id: 'op', c: 0, r: 1, k: 'src', t: 'New PC / phone: open\nthe app address' },
+    { id: 'in', c: 1, r: 1, t: '📲 Install the icon\nChrome · Edge · Safari' },
+    { id: 'su', c: 2, r: 1, k: 'check', t: '“Set up this device”\nnever Create administrator' },
+    { id: 'cn', c: 3, r: 1, t: '☁️ Connect this device\npaste code → Connect' },
+    { id: 'dl', c: 4, r: 1, k: 'store', t: 'Trust data downloaded\n(encrypted)' },
+    { id: 'si', c: 4, r: 2, t: 'Sign in with\nyour own user ID' },
+    { id: 'pw', c: 3, r: 2, k: 'check', t: 'Set your own password\n(if asked)' },
+    { id: 'pc', c: 2, r: 2, t: 'Name chip → 6-digit\npasscode, remember ID' },
+    { id: 'ok', c: 1, r: 2, k: 'out', t: '☁️ Synced ✔\nsame data everywhere' },
+  ], edges: [['us', 'cs'], ['cs', 'lc'], ['lc', 'wa'], ['wa', 'cn', 'paste'], ['op', 'in'], ['in', 'su'], ['su', 'cn'], ['cn', 'dl'], ['dl', 'si'], ['si', 'pw'], ['pw', 'pc'], ['pc', 'ok']] });
+
   /** every flowchart, for the Flowcharts screen */
   const CHARTS = [
     { id: 'money', icon: '💰', title: 'The whole picture – money in, money out, reports', draw: FLOW_MONEY,
@@ -124,6 +140,8 @@ const Help = (() => {
       note: 'The approval limit is set in Year-end & Reminders → Settings. Vouchers by the accountant or administrator do not wait for approval.' },
     { id: 'yearend', icon: '📅', title: 'Year-end – 31 March and the dates after it', draw: FLOW_YEAREND,
       note: 'The cash reminder appears a month before 31 March so that the extra cash can be deposited in time. Confirm the tax dates with the CA each year.' },
+    { id: 'device', icon: '📲', title: 'Adding a new computer or phone', draw: FLOW_DEVICE,
+      note: 'The administrator adds the user and shares the device link code; on the new device install the icon, choose “Connect this device”, paste the code and sign in with your own user ID. Never “Create administrator” or “Restore a backup” on a new device – that makes a separate copy that does not sync.' },
     { id: 'data', icon: '☁️', title: 'Where the data is kept – sync and backups', draw: FLOW_DATA,
       note: 'Each device keeps an encrypted copy; the cloud keeps all devices on the same data; the weekly backup file is the extra safety copy.' },
     { id: 'fix', icon: '✏️', title: 'Correcting a mistake', draw: FLOW_FIX,
@@ -329,6 +347,36 @@ const Help = (() => {
         <li><b>Reset password</b> if someone forgets theirs; <b>Disable</b> a person who leaves (their past work stays recorded).</li>
         <li>Keep <b>two administrators</b> so that approvals work.</li></ol>` },
 
+    { id: 'newdevice', icon: '📲', title: 'Setting up a new computer or phone – step by step', roles: ALL, body: () => `
+      <p>About 5 minutes. The administrator does Part A; the rest is done on the new device. ${go('flowcharts?chart=device', '🗺️ See it as a flowchart')}</p>
+      ${FLOW_DEVICE()}
+      <h4>Part A – administrator, on an existing device</h4>
+      <ol><li><b>Give the person a user ID</b> (skip for your own device): ${go('users', '🔐 Users')} → <b>+ Add user</b> → name, user ID, a starting password and the role (cashier / accountant / viewer / admin).</li>
+        <li><b>Get the device link code:</b> ${go('cloud', '☁️ Cloud Sync')} → <b>Show device link code</b> → <b>📋 Copy</b> or <b>WhatsApp</b>. It is a long line starting <code>SGSMT1.</code> – send it only to that person, never to a group.</li></ol>
+      <h4>Part B – new computer (Windows / Mac)</h4>
+      <ol><li>Open <b>Google Chrome</b> or <b>Microsoft Edge</b> (not Firefox) and go to <b>https://susheelbhat2011.github.io/mandir-app/</b></li>
+        <li><b>Install the icon:</b> click the install icon (monitor with a down-arrow) at the right of the address bar, or <b>⋮ → Cast, save and share → Install page as app</b> → <b>Install</b>. Use the “Mandir Trust” icon from now on.</li>
+        <li>On <b>“Set up this device”</b> do <b>not</b> create an administrator – under “Already using the app?” click <b>☁️ Connect this device</b>.</li>
+        <li>Paste the link code (Ctrl+V) → <b>Connect</b> → wait for “Connected … user(s) downloaded”.</li>
+        <li><b>Sign in</b> with your own user ID and password; set your own password if asked.</li></ol>
+      <h4>Part C – Android phone</h4>
+      <ol><li>In WhatsApp / email, long-press the link code → <b>Copy</b>.</li>
+        <li>Open <b>Chrome</b> → the app address → <b>⋮ → Install app</b> (or <b>Add to Home screen</b>) → <b>Install</b>.</li>
+        <li>Open the <b>Mandir Trust</b> icon → <b>☁️ Connect this device</b> → paste → <b>Connect</b> → sign in.</li></ol>
+      <h4>Part D – iPhone / iPad</h4>
+      <ol><li>Copy the link code from WhatsApp / email.</li>
+        <li>Open <b>Safari</b> (it must be Safari) → the app address → <b>Share</b> (square with an arrow) → <b>Add to Home Screen</b> → <b>Add</b>.</li>
+        <li>Open the <b>Mandir Trust</b> icon → <b>☁️ Connect this device</b> → paste → <b>Connect</b> → sign in.</li></ol>
+      <h4>Part E – after the first sign-in</h4>
+      <ul><li><b>Quicker sign-in:</b> click your <b>name</b> (top right) → set a <b>6-digit passcode</b> and tick <b>Remember my user ID</b> (works only on that device).</li>
+        <li><b>Check:</b> the top bar shows <b>☁️ Synced</b> and the Dashboard shows the same receipts as the other devices.</li></ul>
+      <table><tr><th>What you see</th><th>What to do</th></tr>
+        <tr><td>“This is not a Mandir Trust link code” / “incomplete”</td><td>The code was cut off – copy the whole code again.</td></tr>
+        <tr><td>“GitHub refused the access token”</td><td>The token expired or was changed – the administrator renews it and shares a fresh link code.</td></tr>
+        <tr><td>“Wrong user ID or password”</td><td>Check the user ID on 🔐 Users, or ask the administrator to <b>Reset password</b>.</td></tr>
+        <tr><td>No install option</td><td>Use Chrome / Edge on a computer or Android, Safari on iPhone. The app also works in the browser without installing.</td></tr>
+        <tr><td>The app looks old</td><td>Ctrl+Shift+R on a computer; close and reopen on a phone.</td></tr></table>
+      <p class="warnbox">⚠ Never use <b>Create administrator</b> or <b>Restore a backup</b> to set up a new device – both make a separate copy that does not sync with the trust's data. Always use <b>☁️ Connect this device</b>.</p>` },
     { id: 'cloud', icon: '☁️', title: 'All devices on the same data (Cloud Sync) and backups', roles: ALL, body: () => `
       <ul>
         <li>With ${go('cloud', '☁️ Cloud Sync')} connected, every computer and phone works on the same data; changes appear on the others within about 20 seconds. The top bar shows <i>Synced</i>.</li>
