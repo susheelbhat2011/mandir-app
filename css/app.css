@@ -451,7 +451,8 @@ a.btn{text-decoration:none}
 @media print{.in-find li{background:none!important;padding-left:24px}}
 
 /* Home – banner + tiles (layout B) */
-.dh-art{font-size:76px;line-height:1;align-self:center;filter:drop-shadow(0 6px 14px rgba(0,0,0,.25))}
+.dh-art{margin:0;align-self:center;width:200px;height:150px;border-radius:16px;overflow:hidden;border:3px solid rgba(255,255,255,.9);box-shadow:0 10px 26px rgba(0,0,0,.35);transform:rotate(2deg);flex:none}
+.dh-art img{display:block;width:100%;height:100%;object-fit:cover;object-position:center 30%}
 .home-h{font-size:18px;margin:20px 2px 12px;color:var(--ink)}
 .home-tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:12px;margin-bottom:18px}
 .home-tile{position:relative;background:#fff;border:1px solid var(--line);border-radius:16px;padding:16px 8px 14px;text-decoration:none;color:var(--ink);display:flex;flex-direction:column;align-items:center;gap:10px;text-align:center;font-weight:600;font-size:13.5px;box-shadow:0 2px 8px rgba(0,0,0,.04);transition:transform .12s,box-shadow .12s,border-color .12s}
@@ -464,7 +465,7 @@ a.btn{text-decoration:none}
   .home-tiles{grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
   .home-tile{padding:12px 4px;font-size:12.5px;gap:7px}
   .ht-ic{width:48px;height:48px;font-size:24px;border-radius:14px}
-  .dh-art{font-size:54px}
+  .dh-art{width:150px;height:112px}
   .bottom-bar{display:flex;position:fixed;left:10px;right:10px;bottom:calc(10px + env(safe-area-inset-bottom));height:62px;background:#fff;border-radius:20px;box-shadow:0 6px 22px rgba(60,10,20,.22);justify-content:space-around;align-items:center;z-index:40;border:1px solid var(--line)}
   .bottom-bar a,.bottom-bar button{background:none;border:0;font:inherit;color:var(--ink-2);text-decoration:none;font-size:11px;font-weight:600;display:flex;flex-direction:column;align-items:center;gap:1px;padding:4px 8px;cursor:pointer;min-width:56px}
   .bottom-bar .i{font-size:21px;line-height:1.1}
@@ -488,8 +489,8 @@ td.in-c{white-space:nowrap}
   #logout-btn .lo-t{display:none}
   #logout-btn .lo-ic{font-size:19px;color:var(--brand)}
   #brand-sub{display:none}
-  .dash-hero{padding-right:96px}
-  .dh-art{position:absolute;right:14px;bottom:16px;font-size:52px}
+  .dash-hero{padding-right:124px}
+  .dh-art{position:absolute;right:14px;bottom:16px;width:96px;height:76px;border-radius:12px;border-width:2px}
 }
 @media (max-width:900px){
   #help-top{display:none}

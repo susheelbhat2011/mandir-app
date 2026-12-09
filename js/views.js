@@ -167,7 +167,7 @@ const V = (() => {
           <h2 class="dh-hello">${greet}, ${esc(String(me.name || '').split(' ')[0] || 'Namaste')} <span aria-hidden="true">🙏</span></h2>
           <div class="dh-today"><span class="dh-label">Today's collection</span><span class="dh-amt">${inr(todayAmt)}</span><span class="dh-cnt">${todayD.length} receipt${todayD.length === 1 ? '' : 's'}${upcoming.filter(b => b.date === td).length ? ` · ${upcoming.filter(b => b.date === td).length} booking(s) today` : ''}</span></div>
         </div>
-        <div class="dh-art" aria-hidden="true">🛕</div>
+        <figure class="dh-art" aria-hidden="true"><img src="assets/temple-thumb.jpg" alt=""></figure>
       </section>
       <h3 class="home-h">What would you like to do?</h3>
       <nav class="home-tiles" aria-label="Quick actions">${tiles.map(([h, ic, t, tone, n]) => `<a class="home-tile" href="${h}"${h.startsWith('https://') ? ' target="_blank" rel="noopener"' : ''}><span class="ht-ic ${tone}">${ic}</span><span class="ht-t">${t}</span>${n ? `<b class="ht-n">${n}</b>` : ''}</a>`).join('')}</nav>
