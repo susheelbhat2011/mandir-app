@@ -50,7 +50,7 @@ const Receipt = (() => {
     const units = typeof Bookings !== 'undefined' && Bookings.span(b) ? Bookings.spanUnits(b) : 1;
     const items = [[r.name + (b.slot ? ' (' + b.slot + (units > 1 ? ', ' + units + ' days' : '') + ')' : ''), n(b.rate)], ...(b.addons || []).map(a => [a.name, n(a.rate)])];
     const chosen = new Set((b.addons || []).map(a => String(a.name).toLowerCase()));
-    const notTaken = (r.addons || []).filter(a => !chosen.has(String(a.name).toLowerCase()) && Number(a.rate) > 0).map(a => [a.name, n(a.rate)]);
+    const notTaken = (r.addons || []).filter(a => !chosen.has(String(a.name).toLowerCase())).map(a => [a.name, n(a.rate)]);
     const total = Math.max(0, items.reduce((t, i) => t + i[1], 0) - n(b.discount));
     const paid = (db.donations || []).filter(x => x.bookingId === b.id && x.status !== 'void' && x.chequeStatus !== 'bounced' && (x.createdAt || 0) <= (d.createdAt || Infinity)).reduce((t, x) => t + n(x.amount), 0);
     const when = typeof Bookings !== 'undefined' ? Bookings.period(b) : fmtDate(b.date);
@@ -63,6 +63,8 @@ const Receipt = (() => {
     if (r.timed) t = t.replace(/,?\s*(and\s+)?extra\s+(time|hours?)\b/gi, '').replace(/\(\s*e\.g\.\s*,?\s*/i, '(e.g. ').replace(/,\s*\)/, ')');
     return t;
   }
+  /** "Acharya ₹300"; a service paid to the provider directly: "Barber – paid directly" */
+  const svc = (nm, v, rs) => v ? nm + ' ' + rs(v) : /pay directly|paid directly/i.test(nm) ? nm : nm + ' – paid directly';
   function chargesHTML(c) {
     if (!c) return '';
     const it = c.items.map(([nm, v]) => `<span class="ci">${esc(nm)} <b>${v ? c.rs(v) : /pay directly/i.test(nm) ? '' : 'pay directly'}</b></span>`).join('<span class="op">+</span>');
@@ -70,13 +72,13 @@ const Receipt = (() => {
       <div class="ch-h"><span>Booking ${esc(c.b.bookingNo || '')}: ${esc(c.r.name)} – ${esc(c.when)}</span><span class="ch-p">Paid incl. this receipt <b>${c.rs(c.paid)}</b> · Balance due <b>${c.rs(c.balance)}</b></span></div>
       <div class="ch-l">Charges: ${it}${c.discount ? `<span class="op">−</span><span class="ci">Discount <b>${c.rs(c.discount)}</b></span>` : ''}<span class="op">=</span><span class="ci tot">Total <b>${c.rs(c.total)}</b></span></div>
       ${c.includes ? `<div class="ch-l"><b>Included in the charge:</b> ${esc(c.includes)}.</div>` : ''}
-      ${c.notTaken.length ? `<div class="ch-l"><b>Not included (extra, if needed):</b> ${c.notTaken.map(([nm, v]) => esc(nm) + ' ' + c.rs(v)).join(', ')}.</div>` : ''}
+      ${c.notTaken.length ? `<div class="ch-l"><b>Services not taken (extra, if needed):</b> ${c.notTaken.map(([nm, v]) => esc(svc(nm, v, c.rs))).join(', ')}.</div>` : ''}
       ${c.extra ? `<div class="ch-x">⚠ ${esc(c.extra)}</div>` : ''}
     </div>`;
   }
   function chargesText(c) {
     if (!c) return '';
-    return `\nBooking ${c.b.bookingNo || ''}: ${c.r.name} – ${c.when}\nCharges: ${c.items.map(([nm, v]) => `${nm}${v ? ' ' + c.rs(v) : /pay directly/i.test(nm) ? '' : ' (pay directly)'}`).join(' + ')}${c.discount ? ' − discount ' + c.rs(c.discount) : ''} = Total ${c.rs(c.total)}\nPaid incl. this receipt ${c.rs(c.paid)} · Balance due ${c.rs(c.balance)}\n${c.includes ? 'Included in the charge: ' + c.includes + '.\n' : ''}${c.notTaken.length ? 'Not included (extra, if needed): ' + c.notTaken.map(([nm, v]) => nm + ' ' + c.rs(v)).join(', ') + '.\n' : ''}${c.extra ? '⚠ ' + c.extra + '\n' : ''}`;
+    return `\nBooking ${c.b.bookingNo || ''}: ${c.r.name} – ${c.when}\nCharges: ${c.items.map(([nm, v]) => `${nm}${v ? ' ' + c.rs(v) : /pay directly/i.test(nm) ? '' : ' (pay directly)'}`).join(' + ')}${c.discount ? ' − discount ' + c.rs(c.discount) : ''} = Total ${c.rs(c.total)}\nPaid incl. this receipt ${c.rs(c.paid)} · Balance due ${c.rs(c.balance)}\n${c.includes ? 'Included in the charge: ' + c.includes + '.\n' : ''}${c.notTaken.length ? 'Services not taken (extra, if needed): ' + c.notTaken.map(([nm, v]) => svc(nm, v, c.rs)).join(', ') + '.\n' : ''}${c.extra ? '⚠ ' + c.extra + '\n' : ''}`;
   }
 
   function html(d, { duplicate = false } = {}) {
