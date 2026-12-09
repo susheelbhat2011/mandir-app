@@ -335,6 +335,14 @@ const Help = (() => {
         <li>A wrong entry is <b>voided</b> with a reason (never deleted); with two administrators it waits for approval.</li>
       </ul>` },
 
+    { id: 'insights', icon: '💡', title: 'Insights & comparisons – how the trust is doing', roles: ALL, body: `
+      <p>Menu → <b>Reports &amp; year-end → 💡 Insights &amp; Comparisons</b> (or the <b>Insights</b> tile on the home screen).</p>
+      <ol><li>Choose what to compare: this month against last month, this month against the same month last year, this financial year so far against last year on the same dates, last year against the year before, the last 3 months, or your own dates.</li>
+      <li>The cards show donations, receipts, donors (and how many are new), average donation, expenses, surplus and bookings, each with the change: <b style="color:var(--ok)">green</b> is good news, <b style="color:var(--bad)">red</b> needs attention (for expenses a rise is red).</li>
+      <li><b>Key insights</b> are written by the app in plain words: what rose or fell most, which donors from before have not given again (a call or WhatsApp thank-you often brings them back), new donors, the busiest day of the week, how much of income went on expenses, and more.</li>
+      <li>Below are a month-by-month chart (this year against last) and tables by purpose, expense head, payment mode and city.</li>
+      <li><b>Export CSV</b> or <b>Print</b> to share with the trustees.</li></ol>
+      <p class="small muted">Who can see it is set in Users → Report access ("Insights &amp; comparisons screen"). Users who may see the Income &amp; Expenditure report get it automatically.</p>` },
     { id: 'reports', icon: '📈', title: 'Reports – books of account and statements', roles: ALL, body: `
       <p>${go('reports', '📈 Reports')} → choose the report and the period → <b>Print</b> or <b>Export CSV</b> (opens in Excel).</p>
       <table><tr><th>Report</th><th>Use it for</th></tr>
@@ -525,7 +533,7 @@ const Help = (() => {
   /** first time a person signs in: point them to Help */
   function firstTip() {
     try { const k = 'sgsmt-help-' + Store.session.username; if (localStorage.getItem(k)) return; localStorage.setItem(k, '1'); } catch (e) { return; }
-    setTimeout(() => U.toast('New here? Click ❓ Help (top right) to see how everything works.', 'ok'), 4000);
+    setTimeout(() => U.toast('New here? Open ❓ Help (top right, or in the ☰ Menu on a phone) to see how everything works.', 'ok'), 4000);
   }
   return { view, charts, CHARTS, firstTip, SECTIONS, flowDiagrams: () => SECTIONS[0].body() };
 })();

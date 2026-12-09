@@ -11,7 +11,7 @@ const App = (() => {
   function can(p) { const s = Store.session; if (!s) return false; const list = PERMS[s.role] || []; return list.includes('*') || list.includes(p); }
 
   const ROUTES = {
-    dashboard: V.dashboard, donate: V.donate, receipts: V.receipts, devotees: V.devotees, calendar: Bookings.calendar, bookings: Bookings.list, mis: MIS.donors, analysis: MIS.expenses, reconcile: Recon.view, audited: Audited.view, categorise: Categorise.view, cloud: CloudView.view, approvals: Approvals.view, paytm: UpiReceipts.view, expenses: Finance.expenses, yearend: Finance.yearEnd, help: Help.view, flowcharts: Help.charts, security: Security.view, trustees: Trustees.view, heads: Finance.heads,
+    dashboard: V.dashboard, donate: V.donate, receipts: V.receipts, devotees: V.devotees, calendar: Bookings.calendar, bookings: Bookings.list, mis: MIS.donors, analysis: MIS.expenses, insights: Insights.view, reconcile: Recon.view, audited: Audited.view, categorise: Categorise.view, cloud: CloudView.view, approvals: Approvals.view, paytm: UpiReceipts.view, expenses: Finance.expenses, yearend: Finance.yearEnd, help: Help.view, flowcharts: Help.charts, security: Security.view, trustees: Trustees.view, heads: Finance.heads,
     accounts: V.accounts, import: V.importView, reports: V.reports, settings: V.settings, users: V.users, backup: V.backup, audit: V.audit,
   };
 
@@ -32,6 +32,7 @@ const App = (() => {
     const name = ROUTES[path] ? path : 'dashboard';
     const params = Object.fromEntries(new URLSearchParams(qs || ''));
     $$('#sidebar a').forEach(a => a.classList.toggle('active', a.dataset.route === name));
+    $$('#bottom-bar a').forEach(a => a.classList.toggle('on', a.dataset.bb === name));
     navGroups();
     $('#sidebar').classList.remove('open');
     U.closeModal();
@@ -40,7 +41,7 @@ const App = (() => {
     navIdx = history.state.idx;
     $('#backbar').classList.toggle('hidden', name === 'dashboard' && !qs);
     const el = $('#view'); el.onclick = null; curHash = location.hash;
-    try { if (['reports', 'mis', 'analysis'].includes(name) && !(name === 'reports' ? V.reportKinds().some(([k]) => k !== 'mis' && k !== 'analysis' && V.canReport(k)) : V.canReport(name))) V.denied(el); else ROUTES[name](el, params); }
+    try { if (['reports', 'mis', 'analysis', 'insights'].includes(name) && !(name === 'reports' ? V.reportKinds().some(([k]) => !['mis', 'analysis', 'insights'].includes(k) && V.canReport(k)) : V.canReport(name))) V.denied(el); else ROUTES[name](el, params); }
     catch (e) { console.error(e); el.innerHTML = `<div class="card"><h3>Something went wrong</h3><p class="error">${U.esc(e.message)}</p></div>`; }
     if (name === 'donate' && params.mobile) { const m = $('#f-mobile'); if (m) { m.value = params.mobile; m.dispatchEvent(new Event('input')); } }
     window.scrollTo(0, 0);
@@ -97,15 +98,15 @@ const App = (() => {
 
   /** hide the report screens this user may not open */
   function reportMenu() {
-    const r = $('#sidebar a[data-route="reports"]'), m = $('#sidebar a[data-route="mis"]'), x = $('#sidebar a[data-route="analysis"]');
-    if (r) r.classList.toggle('hidden', !V.reportKinds().some(([k]) => k !== 'mis' && k !== 'analysis' && V.canReport(k)));
-    if (m) m.classList.toggle('hidden', !V.canReport('mis')); if (x) x.classList.toggle('hidden', !V.canReport('analysis'));
+    const r = $('#sidebar a[data-route="reports"]'), m = $('#sidebar a[data-route="mis"]'), x = $('#sidebar a[data-route="analysis"]'), ins = $('#sidebar a[data-route="insights"]');
+    if (r) r.classList.toggle('hidden', !V.reportKinds().some(([k]) => !['mis', 'analysis', 'insights'].includes(k) && V.canReport(k)));
+    if (m) m.classList.toggle('hidden', !V.canReport('mis')); if (x) x.classList.toggle('hidden', !V.canReport('analysis')); if (ins) ins.classList.toggle('hidden', !V.canReport('insights'));
   }
   function enterApp() {
     const s = Store.session;
     $('#auth-screen').classList.add('hidden'); $('#app').classList.remove('hidden');
     $('#user-chip').textContent = `${s.name} · ${s.role}`; $('#user-chip').title = 'My sign-in: passcode, remember user ID, password'; $('#user-chip').style.cursor = 'pointer';
-    $$('#sidebar a[data-perm]').forEach(a => a.classList.toggle('hidden', !can(a.dataset.perm)));
+    $$('#sidebar a[data-perm], #bottom-bar a[data-perm]').forEach(a => a.classList.toggle('hidden', !can(a.dataset.perm)));
     reportMenu(); navGroups();
     try { const n = V.normalizeDevotees(); if (n) Store.commit('MIGRATE_DEVOTEES', n + ' records split into title / first / last name and address lines'); } catch (e) { console.error(e); }
     brand(); startIdleTimer(); route(); cloudChip(); startPolling();
@@ -338,6 +339,7 @@ const App = (() => {
     // a modal closed / form submitted → apply waiting remote changes
     setInterval(() => { if (pendingRender && Store.session && canApplyRemote()) { pendingRender = false; const y = window.scrollY; route(); window.scrollTo(0, y); } }, 3000);
     $('#menu-toggle').onclick = () => $('#sidebar').classList.toggle('open');
+    $('#bb-menu').onclick = () => $('#sidebar').classList.toggle('open');
     navSetup();
     $('#user-chip').onclick = mySignIn;
     $('#nav-mysignin').onclick = (e) => { e.preventDefault(); $('#sidebar').classList.remove('open'); mySignIn(); };

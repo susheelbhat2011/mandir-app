@@ -135,6 +135,7 @@
       <button type="button" class="nav-head" aria-expanded="true"><span>Reports &amp; year-end</span><span class="nav-chev" aria-hidden="true">▾</span></button>
       <div class="nav-items">
         <a href="#/reports" data-route="reports"><span class="ni" aria-hidden="true">📈</span><span class="nt">Reports</span></a>
+        <a href="#/insights" data-route="insights"><span class="ni" aria-hidden="true">💡</span><span class="nt">Insights &amp; Comparisons</span></a>
         <a href="#/analysis" data-route="analysis"><span class="ni" aria-hidden="true">📊</span><span class="nt">Expense Analysis</span></a>
         <a href="#/yearend" data-route="yearend" data-perm="expense"><span class="ni" aria-hidden="true">📅</span><span class="nt">Year-end &amp; Reminders</span></a>
       </div>
@@ -168,6 +169,13 @@
     </div>
   </nav>
   <div class="nav-backdrop" id="nav-backdrop"></div>
+  <nav class="bottom-bar" id="bottom-bar" aria-label="Shortcuts">
+    <a href="#/dashboard" data-bb="dashboard"><span class="i" aria-hidden="true">🏠</span>Home</a>
+    <a href="#/donate" data-bb="donate" data-perm="donate"><span class="i" aria-hidden="true">🙏</span>Donate</a>
+    <a href="#/receipts" data-bb="receipts"><span class="i" aria-hidden="true">🧾</span>Receipts</a>
+    <a href="#/calendar" data-bb="calendar"><span class="i" aria-hidden="true">📅</span>Calendar</a>
+    <button type="button" id="bb-menu"><span class="i" aria-hidden="true">☰</span>Menu</button>
+  </nav>
   <div class="view">
     <div id="backbar" class="backbar hidden"><button class="btn sm" id="bk-back" title="Back to the previous screen">← Back</button><button class="btn sm ghost" id="bk-home" title="Dashboard">🏠 Home</button></div>
     <main id="view"></main>
@@ -189,6 +197,7 @@
 <script src="js/views.js"></script>
 <script src="js/bookings.js"></script>
 <script src="js/mis.js"></script>
+<script src="js/insights.js"></script>
 <script src="js/pdfstmt.js"></script>
 <script src="js/recon.js"></script>
 <script src="js/upireceipts.js"></script>

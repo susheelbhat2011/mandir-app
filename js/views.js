@@ -143,15 +143,22 @@ const V = (() => {
     const stat = (label, value, sub, cls = '') => `<div class="ds-row ${cls}"><div><div class="ds-l">${esc(label)}</div>${sub ? `<div class="ds-s">${sub}</div>` : ''}</div><div class="ds-v">${value}</div></div>`;
     const group = (ic, tone, title, link, big, bigSub, rows) => `<section class="ds-card ds-${tone}"><header><span class="ds-ic">${ic}</span><h3>${esc(title)}</h3>${link ? `<a href="${link[0]}">${esc(link[1])} →</a>` : ''}</header>
         <div class="ds-big">${big}</div><div class="ds-bigsub">${bigSub}</div><div class="ds-rows">${rows}</div></section>`;
-    const actions = [
-      can('donate') && ['#/donate', '🙏', 'New Donation', 'primary'],
-      can('expense') && ['#/expenses', '💸', 'Expense voucher'],
-      paytmN && ['#/paytm', '📲', `Paytm receipts <b class="dh-n">${paytmN}</b>`],
-      ['#payqr', '📱', 'Payment QR'],
-      ['#/calendar', '📅', 'Booking Calendar'],
-      ['#/receipts', '🧾', 'Receipts'],
-      can('social') && [U.SOCIAL_STUDIO_URL, '📣', 'Social media posts ↗'],
-      ['#/flowcharts', '🗺️', 'How it works', 'ghost'],
+    // home tiles: what this person can do, in the order people use them most
+    const tiles = [
+      can('donate') && ['#/donate', '🙏', 'New Donation', 't1'],
+      ['#payqr', '📱', 'Payment QR', 't2'],
+      paytmN && ['#/paytm', '📲', `Paytm receipts`, 't3', paytmN],
+      ['#/receipts', '🧾', 'Receipts', 't4'],
+      can('expense') && ['#/expenses', '💸', 'Expenses', 't5'],
+      ['#/calendar', '📅', 'Booking Calendar', 't6'],
+      ['#/devotees', '👥', 'Members', 't7'],
+      reportKinds().some(([k]) => !['mis', 'analysis', 'insights'].includes(k) && canReport(k)) && ['#/reports', '📈', 'Reports', 't1'],
+      canReport('insights') && ['#/insights', '💡', 'Insights', 't4'],
+      can('accounts') && ['#/accounts', '📒', 'Accounts', 't3'],
+      can('accounts') && ['#/trustees', '🏛️', 'Trustees', 't2'],
+      can('social') && [U.SOCIAL_STUDIO_URL, '📣', 'Social posts ↗', 't5'],
+      ['#/backup', '💾', 'Backup', 't7'],
+      ['#/flowcharts', '🗺️', 'How it works', 't6'],
     ].filter(Boolean);
     el.innerHTML = `<div class="dash">
       <section class="dash-hero">
@@ -160,8 +167,10 @@ const V = (() => {
           <h2 class="dh-hello">${greet}, ${esc(String(me.name || '').split(' ')[0] || 'Namaste')} <span aria-hidden="true">🙏</span></h2>
           <div class="dh-today"><span class="dh-label">Today's collection</span><span class="dh-amt">${inr(todayAmt)}</span><span class="dh-cnt">${todayD.length} receipt${todayD.length === 1 ? '' : 's'}${upcoming.filter(b => b.date === td).length ? ` · ${upcoming.filter(b => b.date === td).length} booking(s) today` : ''}</span></div>
         </div>
-        <nav class="dh-actions" aria-label="Quick actions">${actions.map(([h, ic, t, k]) => `<a class="dh-act ${k || ''}" href="${h}"${h.startsWith('https://') ? ' target="_blank" rel="noopener"' : ''}><span>${ic}</span>${t}</a>`).join('')}</nav>
+        <div class="dh-art" aria-hidden="true">🛕</div>
       </section>
+      <h3 class="home-h">What would you like to do?</h3>
+      <nav class="home-tiles" aria-label="Quick actions">${tiles.map(([h, ic, t, tone, n]) => `<a class="home-tile" href="${h}"${h.startsWith('https://') ? ' target="_blank" rel="noopener"' : ''}><span class="ht-ic ${tone}">${ic}</span><span class="ht-t">${t}</span>${n ? `<b class="ht-n">${n}</b>` : ''}</a>`).join('')}</nav>
       <div class="dash-alerts">
       ${secondAdminBox()}
       ${Finance.dashboardBox()}
@@ -765,13 +774,15 @@ const V = (() => {
   // ================= REPORTS =================
   /** every report, and the two analysis screens – access can be set per user (Users → Report access) */
   const reportKinds = () => [['ie', 'Income & Expenditure (Profit & Loss)'], ...Finance.KINDS, ['daybook', 'Day book (all entries)'], ['purpose', 'Donations by purpose'], ['mode', 'Donations by payment mode'],
-    ['daily', 'Daily collection summary'], ['donor', 'Donor-wise summary (80G)'], ['dues', 'Booking dues'], ['cheques', 'Pending cheques'], ['mis', 'Donor MIS screen'], ['analysis', 'Expense Analysis screen']];
+    ['daily', 'Daily collection summary'], ['donor', 'Donor-wise summary (80G)'], ['dues', 'Booking dues'], ['cheques', 'Pending cheques'], ['mis', 'Donor MIS screen'], ['analysis', 'Expense Analysis screen'], ['insights', 'Insights & comparisons screen']];
   /** report ids this user may open: administrators and users without a setting see all */
-  function reportsFor(u) { const all = reportKinds().map(k => k[0]); if (!u || u.role === 'admin' || !Array.isArray(u.reports)) return all; return all.filter(k => u.reports.includes(k)); }
+  function reportsFor(u) { const all = reportKinds().map(k => k[0]); if (!u || u.role === 'admin' || !Array.isArray(u.reports)) return all; // "insights" was added later: a list saved before it existed (no reportsV) gets it when the user may see Income & Expenditure
+    const list = !u.reportsV && u.reports.includes('ie') && !u.reports.includes('insights') ? [...u.reports, 'insights'] : u.reports;
+    return all.filter(k => list.includes(k)); }
   const myReports = () => reportsFor(Store.session && db().users.find(u => u.id === Store.session.userId));
   const canReport = (k) => myReports().includes(k);
   function reports(el) {
-    const mine = reportKinds().filter(([k]) => k !== 'mis' && k !== 'analysis' && canReport(k));
+    const mine = reportKinds().filter(([k]) => !['mis', 'analysis', 'insights'].includes(k) && canReport(k));
     if (!mine.length) return denied(el);
     el.innerHTML = `<div class="card-head"><h2>Reports</h2><div class="spacer"></div><button class="btn" id="rp-csv">Export CSV</button><button class="btn" id="rp-print">Print</button></div>
       <div class="card"><div class="toolbar"><select id="rp-kind">${mine.map(([k, l]) => `<option value="${k}">${esc(l)}</option>`).join('')}</select>
@@ -1027,7 +1038,7 @@ const V = (() => {
     f.onsubmit = async (e) => {
       e.preventDefault(); const md = f.querySelector('[name=mode]:checked').value, picked = [...f.querySelectorAll('[name=r]:checked')].map(c => c.value);
       const rec = db().users.find(x => x.id === u.id);
-      rec.reports = md === 'all' ? null : md === 'none' ? [] : picked;
+      rec.reports = md === 'all' ? null : md === 'none' ? [] : picked; rec.reportsV = 2;
       await Store.commit('USER_REPORTS', `${u.username}: ${md === 'all' ? 'all reports' : md === 'none' ? 'no reports' : picked.length + ' reports – ' + picked.join(', ')}`);
       U.markClean($('#modal-body')); m.close(); toast('Report access saved', 'ok'); done();
     };
