@@ -416,6 +416,7 @@ const Help = (() => {
         <li>Open the <b>Mandir Trust</b> icon → <b>☁️ Connect this device</b> → paste → <b>Connect</b> → sign in.</li></ol>
       <h4>Part E – after the first sign-in</h4>
       <ul><li><b>Quicker sign-in:</b> click your <b>name</b> (top right) → set a <b>6-digit passcode</b> and tick <b>Remember my user ID</b> (works only on that device).</li>
+        <li><b>Face ID / fingerprint:</b> ☰ Menu → <b>🔢 My sign-in</b> → <b>Turn on Face ID</b> (on Android: fingerprint / face unlock; on Windows: Windows Hello) and enter your password once. Next time tap <b>Sign in with Face ID</b> on the sign-in screen. It works only on that device; the face or fingerprint never leaves the phone, and the data stays encrypted with the phone's own lock. Needs iPhone iOS 18 or later, a Mac with macOS 15, or a recent Chrome / Edge – on older devices the app says so, and the passcode can be used instead.</li>
         <li><b>Check:</b> the top bar shows <b>☁️ Synced</b> and the Dashboard shows the same receipts as the other devices.</li></ul>
       <table><tr><th>What you see</th><th>What to do</th></tr>
         <tr><td>“This is not a Mandir Trust link code” / “incomplete”</td><td>The code was cut off – copy the whole code again.</td></tr>

@@ -1,7 +1,7 @@
 /* App controller: authentication, permissions, routing, inactivity sign-out. */
 'use strict';
 const App = (() => {
-  const { $, $$, toast } = U;
+  const { $, $$, toast, esc } = U;
   const PERMS = {
     admin: ['*'],
     accountant: ['donate', 'expense', 'void', 'backdate', 'accounts', 'import', 'devotees', 'book', 'block', 'audit', 'social'],
@@ -131,6 +131,7 @@ const App = (() => {
     c.className = 'cloud-chip ' + (st.state || '') + (show ? '' : ' hidden');
     const pending = Store.cloud.status.pending;
     c.textContent = st.state === 'syncing' ? '⟳ Syncing' : st.state === 'ok' ? (pending ? '☁️ ' + pending + ' to upload' : '☁️ Synced') : '⚠ Offline';
+    c.dataset.n = st.state === 'ok' && pending ? String(pending) : '';
     c.title = st.error || ('Last synced ' + (st.at ? new Date(st.at).toLocaleTimeString() : 'never'));
   }
   function afterSync(r) {
@@ -159,6 +160,8 @@ const App = (() => {
   const REM = 'sgsmt-remember';
   const remembered = () => { try { return JSON.parse(localStorage.getItem(REM) || 'null'); } catch (e) { return null; } };
   const remember = (on) => { if (on && Store.session) localStorage.setItem(REM, JSON.stringify({ username: Store.session.username, name: Store.session.name })); else if (!on) localStorage.removeItem(REM); };
+  /** what the device calls its biometric sign-in */
+  const bioName = () => { const ua = navigator.userAgent; return /iPhone|iPad/.test(ua) ? 'Face ID / Touch ID' : /Macintosh/.test(ua) && !/Android/.test(ua) ? 'Touch ID' : /Android/.test(ua) ? 'fingerprint / face unlock' : /Windows/.test(ua) ? 'Windows Hello' : 'Face ID / fingerprint'; };
   let loginMode = 'pw';
   function setLoginMode(mode) {
     loginMode = mode; const f = $('#login-form');
@@ -169,6 +172,8 @@ const App = (() => {
   }
   async function refreshLoginOptions() {
     const f = $('#login-form'); const has = f.username.value && await Store.hasPin(f.username.value);
+    const bio = !!f.username.value && await Store.hasBio(f.username.value);
+    $('#lg-bio').classList.toggle('hidden', !bio); $('#lg-bio-t').textContent = 'Sign in with ' + bioName();
     $('#lg-tabs').classList.toggle('hidden', !has);
     if (!has && loginMode === 'pin') setLoginMode('pw');
     return has;
@@ -204,7 +209,12 @@ const App = (() => {
   // ---- "My sign-in" (passcode, remember ID, password) ----
   async function mySignIn() {
     const s = Store.session; const has = await Store.hasPin(s.username), rem = remembered();
+    const bioOk = await Store.bioAvailable(), bioOn = await Store.hasBio(s.username), bn = bioName();
     const m = U.modal(`<h3>My sign-in on this device</h3>
+      ${bioOk || bioOn ? `<div class="card" style="margin:0 0 12px"><h3>🙂 ${esc(bn)} ${bioOn ? '<span class="badge ok">On</span>' : '<span class="badge">Off</span>'}</h3>
+        <p class="small">Sign in by looking at the ${/Mobi|Android|iPhone|iPad/i.test(navigator.userAgent) ? 'phone' : 'screen'} or touching the sensor – <b>only on this device</b>. The data key is locked with the device's own ${esc(bn)}, so nobody else can open it, and the face / fingerprint never leaves the device.</p>
+        <form id="bio-form" autocomplete="off"><div class="grid g2"><label>Your password<input type="password" name="pw" required autocomplete="current-password"></label></div>
+          <div class="row" style="justify-content:flex-end">${bioOn ? '<button type="button" class="btn danger" id="bio-off">Switch off</button>' : ''}<button class="btn primary">${bioOn ? 'Set up again' : 'Turn on ' + esc(bn)}</button></div></form></div>` : ''}
       <div class="card" style="margin:0 0 12px"><h3>🔢 6-digit passcode ${has ? '<span class="badge ok">On</span>' : '<span class="badge">Off</span>'}</h3>
         <p class="small">Sign in quickly with a 6-digit passcode instead of the full password – <b>only on this ${/Mobi|Android|iPhone|iPad/i.test(navigator.userAgent) ? 'phone' : 'computer'}</b>. After 5 wrong attempts the passcode is switched off and the password is needed. On other devices, set a separate passcode there.</p>
         <form id="pin-form" autocomplete="off"><div class="grid g3">
@@ -221,6 +231,12 @@ const App = (() => {
       try { await Store.setPin(x.pw, x.pin); toast('Passcode ' + (has ? 'changed' : 'set') + ' – use it next time you sign in on this device.', 'ok'); remember(true); m.close(); }
       catch (er) { toast(er.message, 'bad'); }
     };
+    $('#bio-form') && ($('#bio-form').onsubmit = async (e) => {
+      e.preventDefault(); const x = U.formData(e.target); const btn = e.target.querySelector('.btn.primary'); btn.disabled = true;
+      try { await Store.setBio(x.pw); toast(bn + ' is on – use it next time you sign in on this device.', 'ok'); remember(true); m.close(); }
+      catch (er) { toast(er.message, 'bad'); } finally { btn.disabled = false; }
+    });
+    $('#bio-off') && ($('#bio-off').onclick = async () => { await Store.removeBio(); toast(bn + ' switched off on this device', 'ok'); m.close(); });
     $('#pin-off') && ($('#pin-off').onclick = async () => { await Store.removePin(); toast('Passcode switched off on this device', 'ok'); m.close(); });
     $('#rem-chk').onchange = (e) => { remember(e.target.checked); toast(e.target.checked ? 'User ID will be remembered on this device' : 'User ID will not be remembered', 'ok'); };
     $('#my-pw').onclick = () => V.changePassword(false);
@@ -228,9 +244,12 @@ const App = (() => {
   }
   async function offerPin() {
     const s = Store.session; if (!s || s.mustChange) return;
-    const k = 'sgsmt-pinoffer:' + s.username; if (localStorage.getItem(k) || await Store.hasPin(s.username)) return;
+    const bioOk = await Store.bioAvailable();
+    const k = 'sgsmt-pinoffer:' + s.username + (bioOk ? ':bio' : '');
+    if (localStorage.getItem(k) || await Store.hasBio(s.username) || (!bioOk && await Store.hasPin(s.username))) return;
     localStorage.setItem(k, '1');
-    if (await U.ask('Quicker sign-in', 'Would you like to sign in on this device with a <b>6-digit passcode</b> next time, instead of typing your full password? (You can change this any time by clicking your name at the top.)', { okText: 'Set passcode' })) mySignIn();
+    const what = bioOk ? `<b>${U.esc(bioName())}</b> or a <b>6-digit passcode</b>` : 'a <b>6-digit passcode</b>';
+    if (await U.ask('Quicker sign-in', `Would you like to sign in on this device with ${what} next time, instead of typing your full password? (You can change this any time under ☰ Menu → My sign-in.)`, { okText: 'Set it up' })) mySignIn();
   }
 
   // ---- 📱 payment QR: any element with data-payqr (top bar, menu, dashboard, New Donation) ----
@@ -296,6 +315,12 @@ const App = (() => {
         remember(lf.remember.checked); enterApp(); setTimeout(offerPin, 900);
       } catch (er) { $('#login-error').textContent = er.message; e.target.password.value = ''; e.target.pin.value = ''; await refreshLoginOptions(); (loginMode === 'pin' ? e.target.pin : e.target.password).focus(); }
       finally { btn.disabled = false; btn.textContent = 'Sign in →'; }
+    };
+    $('#lg-bio').onclick = async () => {
+      const bb = $('#lg-bio'); if (bb.disabled) return; bb.disabled = true; $('#login-error').textContent = '';
+      try { await Store.loginBio(lf.username.value); remember(lf.remember.checked); enterApp(); }
+      catch (er) { $('#login-error').textContent = er.message; await refreshLoginOptions(); }
+      finally { bb.disabled = false; }
     };
     lf.pin.oninput = () => { lf.pin.value = lf.pin.value.replace(/\D/g, '').slice(0, 6); if (lf.pin.value.length === 6) lf.requestSubmit(); };
     lf.username.addEventListener('change', refreshLoginOptions); lf.username.addEventListener('blur', refreshLoginOptions);

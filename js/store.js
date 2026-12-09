@@ -224,6 +224,73 @@ const Store = (() => {
     catch (e) { await del('pin:' + a.id); throw e; }
   }
 
+  // ---------- Face ID / fingerprint (per device) ----------
+  // Uses the device's own screen lock (Face ID, Touch ID, fingerprint, Windows Hello) through a passkey.
+  // The passkey's PRF secret – released only after the face / finger check – unlocks the data key, which is
+  // also wrapped with the non-extractable device key. Devices whose browser cannot give that secret are not offered it.
+  const BIO_INFO = new TextEncoder().encode('sgsmt-bio-v1');
+  async function bioAvailable() {
+    try { return !!(window.PublicKeyCredential && window.isSecureContext && await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable()); }
+    catch (e) { return false; }
+  }
+  async function bioKey(prf, salt) {
+    const base = await crypto.subtle.importKey('raw', prf, 'HKDF', false, ['deriveKey']);
+    return crypto.subtle.deriveKey({ name: 'HKDF', hash: 'SHA-256', salt, info: BIO_INFO }, base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+  }
+  const bioErr = (e) => {
+    if (e && e.name === 'NotAllowedError') return new Error('Face ID / fingerprint was cancelled or not recognised. Try again, or use your passcode or password.');
+    if (e && e.name === 'InvalidStateError') return new Error('This device already has a sign-in for this user. Switch Face ID off and on again.');
+    return e instanceof Error ? e : new Error(String(e));
+  };
+  async function bioAssert(credId, prfSalt) {
+    const r = await navigator.credentials.get({ publicKey: { challenge: rand(32), rpId: location.hostname, allowCredentials: [{ type: 'public-key', id: credId }], userVerification: 'required', timeout: 60000,
+      extensions: { prf: { eval: { first: prfSalt } } } } });
+    const out = r && r.getClientExtensionResults && r.getClientExtensionResults().prf;
+    if (!out || !out.results || !out.results.first) throw new Error('This browser did not give the Face ID / fingerprint secret. Use the passcode on this device instead.');
+    return new Uint8Array(out.results.first);
+  }
+  async function hasBio(username) { const a = userByName(username); return !!(a && await get('bio:' + a.id)); }
+  async function setBio(password) {
+    const a = auth.users.find(u => u.id === session.userId);
+    try { await unwrap(a.wrap, password); } catch (e) { throw new Error('Your password is wrong.'); }
+    if (!(await bioAvailable())) throw new Error('This device has no Face ID / fingerprint sign-in that the browser can use.');
+    const prfSalt = rand(32), hk = rand(16), iv1 = rand(12), iv2 = rand(12);
+    let cred;
+    try {
+      cred = await navigator.credentials.create({ publicKey: {
+        rp: { name: (state.db && state.db.settings.trustName) || 'Mandir app', id: location.hostname },
+        user: { id: rand(16), name: a.username, displayName: (state.db.users.find(u => u.id === a.id) || {}).name || a.username },
+        challenge: rand(32), pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }],
+        authenticatorSelection: { authenticatorAttachment: 'platform', userVerification: 'required', residentKey: 'preferred' },
+        timeout: 60000, attestation: 'none', extensions: { prf: { eval: { first: prfSalt } } } } });
+    } catch (e) { throw bioErr(e); }
+    const ext = cred.getClientExtensionResults ? cred.getClientExtensionResults().prf : null;
+    if (!ext || ext.enabled === false) throw new Error('This phone or browser cannot use Face ID / fingerprint to protect the data yet (it needs iOS 18 / macOS 15 or a recent Chrome / Edge). Use the 6-digit passcode instead.');
+    const credId = new Uint8Array(cred.rawId);
+    let prf = ext.results && ext.results.first ? new Uint8Array(ext.results.first) : null;
+    if (!prf) { try { prf = await bioAssert(credId, prfSalt); } catch (e) { throw bioErr(e); } } // some devices give the secret only on first use
+    const inner = await crypto.subtle.encrypt({ name: 'AES-GCM', iv: iv1 }, await bioKey(prf, hk), rawKey);
+    const outer = await crypto.subtle.encrypt({ name: 'AES-GCM', iv: iv2 }, await deviceKey(), inner);
+    const had = !!(await get('bio:' + a.id));
+    await put('bio:' + a.id, { cred: b64(credId), prfSalt: b64(prfSalt), hk: b64(hk), iv1: b64(iv1), iv2: b64(iv2), ct: b64(outer), setAt: Date.now() });
+    await commit(had ? 'FACEID_CHANGE' : 'FACEID_SET', 'on this device');
+  }
+  async function removeBio(silent) { if (!session) return; await del('bio:' + session.userId); if (!silent) await commit('FACEID_REMOVE', 'on this device'); }
+  async function loginBio(username) {
+    auth = await get('auth');
+    const a = userByName(username); const rec = a && await get('bio:' + a.id);
+    if (!a || !rec) throw new Error('Face ID / fingerprint is not set up for this user on this device. Sign in with your password.');
+    if (a.lockedUntil && a.lockedUntil > Date.now()) throw new Error(`Too many wrong attempts. Account locked until ${new Date(a.lockedUntil).toLocaleTimeString()}.`);
+    let prf; try { prf = await bioAssert(unb64(rec.cred), unb64(rec.prfSalt)); } catch (e) { throw bioErr(e); }
+    let raw;
+    try {
+      const inner = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(rec.iv2) }, await deviceKey(), unb64(rec.ct));
+      raw = new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(rec.iv1) }, await bioKey(prf, unb64(rec.hk)), inner));
+    } catch (e) { await del('bio:' + a.id); throw new Error('Face ID / fingerprint could not open the data and has been switched off. Sign in with your password and set it up again.'); }
+    try { return await finishLogin(a, raw, 'Signed in with Face ID / fingerprint'); }
+    catch (e) { await del('bio:' + a.id); throw e; }
+  }
+
   /** Official rate list of the trust (RATE_LIST_GSMT): "minimum applicable charges for using Mandir premises". */
   function officialResources() {
     const SEV = { name: 'Sevadar', rate: 700, default: true };
@@ -328,7 +395,7 @@ const Store = (() => {
     const err = checkPassword(password); if (err) throw new Error(err);
     const a = auth.users.find(u => u.id === id); const u = state.db.users.find(x => x.id === id);
     a.wrap = await wrapFor(password); a.failed = 0; a.lockedUntil = 0;
-    if (id !== session.userId) { u.mustChange = true; await del('pin:' + id); } // a reset also switches off that user's passcode on this device
+    if (id !== session.userId) { u.mustChange = true; await del('pin:' + id); await del('bio:' + id); } // a reset also switches off that user's passcode on this device
     await put('auth', auth);
     await commit('USER_RESET_PW', u.username);
   }
@@ -633,7 +700,7 @@ const Store = (() => {
         const curA = await get('auth'); if (curA) await put('auth-before-restore', curA);
         const recd = { gh: 1, rev: Math.max((cur && cur.rev) || 0, 0) + 1, savedAt: Date.now() };
         await put('gh-cache', g.cache); await put('auth', g.auth); await put('data', recd); await del('cloud-base');
-        for (const kk of await keys()) if (String(kk).startsWith('pin:')) await del(kk);
+        for (const kk of await keys()) if (/^(pin|bio):/.test(String(kk))) await del(kk);
         cloud = { ...c, rev: g.rev, seq: 0, pushed: 0, since: Date.now() }; await put('cloud', cloud);
         auth = g.auth; rev = recd.rev; chan && chan.postMessage({ rev });
         return { users: g.auth.users.length, updatedAt: g.at, by: g.by };
@@ -643,7 +710,7 @@ const Store = (() => {
       const curA = await get('auth'); if (curA) await put('auth-before-restore', curA);
       const recd = { ...r.data, rev: Math.max((cur && cur.rev) || 0, 0) + 1, savedAt: Date.now() };
       await put('auth', r.auth); await put('data', recd);
-      for (const kk of await keys()) if (String(kk).startsWith('pin:')) await del(kk);
+      for (const kk of await keys()) if (/^(pin|bio):/.test(String(kk))) await del(kk);
       cloud = { ...c, rev: r.rev, seq: 0, pushed: 0, since: Date.now() };
       await put('cloud', cloud); await put('cloud-base', r.data);
       auth = r.auth; rev = recd.rev; chan && chan.postMessage({ rev });
@@ -681,7 +748,7 @@ const Store = (() => {
     if (cloud) { cloud = null; clearTimeout(cloudTimer); await del('cloud'); await del('cloud-base'); await del('gh-cache'); cloudStatus('off', ''); }
     b.data.rev = Math.max((cur && cur.rev) || 0, b.data.rev || 0) + 1;
     await put('auth', b.auth); await put('data', b.data);
-    for (const k of await keys()) if (String(k).startsWith('pin:')) await del(k); // passcodes belong to the old data
+    for (const k of await keys()) if (/^(pin|bio):/.test(String(k))) await del(k); // passcodes belong to the old data
     chan && chan.postMessage({ rev: b.data.rev });
     return b.exportedAt;
   }
@@ -710,7 +777,7 @@ const Store = (() => {
     const data = { ...s.data, rev: Math.max((cur && cur.rev) || 0, s.data.rev || 0) + 1 };
     await put('auth', s.auth); await put('data', data);
     for (const [k, v] of [['cloud', s.cloud], ['cloud-base', s.cloudBase], ['gh-cache', s.ghCache]]) { if (v) await put(k, v); else await del(k); }
-    for (const k of await keys()) if (String(k).startsWith('pin:')) await del(k);
+    for (const k of await keys()) if (/^(pin|bio):/.test(String(k))) await del(k);
     await del('before-restore');
     chan && chan.postMessage({ rev: data.rev });
     return s.at;
@@ -718,7 +785,7 @@ const Store = (() => {
 
   return {
     init, setup, login, logout, commit, addUser, resetPassword, changeOwnPassword, setUserActive, setUserRole,
-    defaultBanks, nextNo, peekNo, maxUsed, clearTestData, backupBlob, restoreBackup, lastRestore, undoRestore, safetyDownload, unsynced, checkPassword, officialResources, setPin, removePin, loginPin, hasPin, checkPin, cloud: cloudApi,
+    defaultBanks, nextNo, peekNo, maxUsed, clearTestData, backupBlob, restoreBackup, lastRestore, undoRestore, safetyDownload, unsynced, checkPassword, officialResources, setPin, removePin, bioAvailable, hasBio, setBio, removeBio, loginBio, loginPin, hasPin, checkPin, cloud: cloudApi,
     get db() { return state.db; }, get session() { return session; },
   };
 })();

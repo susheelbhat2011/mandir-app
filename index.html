@@ -23,6 +23,7 @@
       <div><div class="hero-name">Shree Gauri Shankar Mandir Trust</div><div class="hero-reg">Regd. No. 11131</div></div>
     </div>
     <div class="hero-mid">
+      <figure class="hero-photo"><img src="assets/temple.jpg" alt="Shree Gaurishankar Mandir"></figure>
       <div class="hero-mantra" lang="sa">ॐ नमः शिवाय</div>
       <h1 class="hero-title">Temple administration,<br>in one secure place.</h1>
       <p class="hero-tag">Donations, receipts, accounts, bookings and reports – for the trustees, office and counter, on every computer and phone.</p>
@@ -38,6 +39,7 @@
 
   <main class="auth-main">
     <div class="auth-card">
+      <figure class="auth-photo"><img src="assets/temple.jpg" alt="Shree Gaurishankar Mandir"></figure>
       <div class="auth-mobile-brand"><img src="assets/logo.png" alt="" class="auth-logo"><div><b>Shree Gauri Shankar Mandir Trust</b><span>Regd. No. 11131</span></div></div>
       <div class="auth-greet"><span id="auth-greet">Namaste</span><span id="auth-date"></span></div>
       <h2 class="auth-title" id="auth-title">Sign in</h2>
@@ -45,6 +47,7 @@
     <form id="login-form" class="hidden" autocomplete="on">
       <div id="lg-known" class="hidden lg-known"><span class="lg-avatar" id="lg-avatar">🙂</span><div>Welcome back, <b id="lg-name"></b><a href="#" id="lg-switch" class="small">Not you? Change user</a></div></div>
       <label id="lg-userl">User ID<input name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required placeholder="e.g. ramesh"></label>
+      <button type="button" class="bio-btn hidden" id="lg-bio"><span class="bio-ic" aria-hidden="true">🙂</span><span><b id="lg-bio-t">Sign in with Face ID</b><small>Look at the phone or touch the sensor</small></span></button>
       <div class="lg-tabs" id="lg-tabs"><button type="button" data-mode="pin">6-digit passcode</button><button type="button" data-mode="pw">Password</button></div>
       <label id="lg-pwl">Password<span class="pw-wrap"><input name="password" type="password" autocomplete="current-password" placeholder="Your password"><button type="button" class="pw-eye" data-eye aria-label="Show password" title="Show / hide">👁</button></span></label>
       <label id="lg-pinl" class="hidden">Passcode<input name="pin" class="pin-input" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="off" placeholder="••••••"></label>
@@ -94,7 +97,7 @@
     <a class="btn ghost" href="#/help" id="help-top" style="text-decoration:none" title="How to use this software">❓ Help</a>
     <button class="btn ghost install-btn hidden" id="install-btn-top" title="Put an app icon on this computer / phone">📲 Install app</button>
     <span class="user-chip" id="user-chip"></span>
-    <button class="btn ghost" id="logout-btn">Sign out</button>
+    <button class="btn ghost" id="logout-btn" title="Sign out" aria-label="Sign out"><span class="lo-ic" aria-hidden="true">⏻</span><span class="lo-t">Sign out</span></button>
   </header>
   <nav class="sidebar" id="sidebar" aria-label="Main menu">
     <div class="nav-top">

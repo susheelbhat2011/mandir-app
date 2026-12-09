@@ -476,7 +476,17 @@ td.in-c{white-space:nowrap}
 @media (max-width:900px){
   .toast{bottom:calc(84px + env(safe-area-inset-bottom))}
   .topbar .brand{min-width:0;flex:1 1 auto}
-  #brand-name{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #brand-name{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;white-space:normal;font-size:14px;line-height:1.15}
+  .topbar{gap:6px;padding:6px 8px}
+  .top-logo{width:36px;height:36px;flex:none}
+  .topbar .btn.ghost{padding:6px 7px}
+  .cloud-chip{font-size:0!important;padding:0!important;margin:0!important;width:34px;height:34px;border-radius:50%;display:grid;place-items:center;position:relative;flex:none}
+  .cloud-chip::before{content:"☁️";font-size:17px}
+  .cloud-chip.syncing::before{content:"🔄"}
+  .cloud-chip.offline::before{content:"⚠️"}
+  .cloud-chip[data-n]:not([data-n=""])::after{content:attr(data-n);position:absolute;top:-3px;right:-3px;background:var(--brand);color:#fff;font-size:10px;font-weight:700;line-height:15px;min-width:15px;border-radius:8px;text-align:center}
+  #logout-btn .lo-t{display:none}
+  #logout-btn .lo-ic{font-size:19px;color:var(--brand)}
   #brand-sub{display:none}
   .dash-hero{padding-right:96px}
   .dh-art{position:absolute;right:14px;bottom:16px;font-size:52px}
@@ -490,3 +500,22 @@ td.in-c{white-space:nowrap}
   .in-table th{white-space:normal}
   .in-bars{max-width:120px}
 }
+
+/* sign-in: temple photo */
+.hero-photo{margin:0 0 18px;border-radius:16px;overflow:hidden;box-shadow:0 14px 34px rgba(0,0,0,.35);border:3px solid rgba(255,255,255,.85);aspect-ratio:2/1;max-width:560px}
+.hero-photo img{display:block;width:100%;height:100%;object-fit:cover}
+.hero-feats{grid-template-columns:1fr 1fr;max-width:560px}
+.hero-feats li{padding:10px 12px;gap:10px}
+.auth-photo{display:none}
+@media (max-height:860px) and (min-width:881px){.hero-tag{display:none}.hero-feats small{display:none}}
+@media (max-width:880px){
+  .auth-photo{display:block;margin:-24px -20px 16px;aspect-ratio:2/1;overflow:hidden;border-radius:16px 16px 0 0}
+  .auth-photo img{display:block;width:100%;height:100%;object-fit:cover}
+}
+.bio-btn{display:flex;align-items:center;gap:12px;width:100%;text-align:left;font:inherit;cursor:pointer;margin:2px 0 14px;padding:12px 14px;border-radius:12px;border:1.5px solid var(--brand);background:#fff5f6;color:var(--ink)}
+.bio-btn:hover{background:#ffe9ec}.bio-btn:disabled{opacity:.6;cursor:wait}
+.bio-btn .bio-ic{font-size:28px;line-height:1}
+.bio-btn b{display:block;color:var(--brand);font-size:15px}.bio-btn small{display:block;color:var(--ink-2);font-size:12px}
+
+#logout-btn .lo-ic{margin-right:5px}
+@media (max-width:900px){#logout-btn .lo-ic{margin:0}}

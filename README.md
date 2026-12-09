@@ -89,7 +89,7 @@ The app can keep one **encrypted** copy of the data in a free Supabase database,
 - Every device keeps its own copy and syncs every 20 seconds, as well as after each save and at sign-in and sign-out. A short internet cut does not stop work: changes upload when the connection returns.
 - Changes are merged record by record, so two people working at the same time keep both sets of work.
 - **Receipt and booking numbers are never duplicated.** A number is issued only after checking the cloud. Without internet the app refuses to number a receipt (an admin can allow offline receipts; a clash is then fixed by giving the offline receipt the next free number, recorded in the Audit Log).
-- Users, password changes and settings sync too. The 6-digit passcode stays per device.
+- Users, password changes and settings sync too. The 6-digit passcode and Face ID / fingerprint sign-in stay per device (Face ID uses a passkey with the PRF extension to unlock the data key; devices whose browser cannot provide it are not offered it).
 - The cloud keeps earlier versions (table `sgsmt_vault_history`): the last 30 saves plus one per day for 30 days, so the free 500 MB is never filled. Projects set up before December 2026 should re-run `supabase/setup.sql` once (Cloud Sync shows a card with **Copy setup script** and **Open Supabase SQL Editor**).
 - On the free Supabase plan, a project that is not used for 7 days is paused. Use **🟢 Open our Supabase project** (Cloud Sync, Dashboard or Help) and click **Restore project** if that happens. Daily use keeps it active.
 - Keep taking a **Backup** now and then. It is a separate, offline safety copy.
