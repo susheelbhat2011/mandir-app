@@ -1078,8 +1078,8 @@ const V = (() => {
       const box = $('#bk-undo'); if (!box || !r) return;
       box.innerHTML = `<p class="small" style="margin-top:12px">Last restore on this device: ${esc(U.fmtDT(r.at))}${r.backupAt ? ` (backup taken ${esc(U.fmtDT(new Date(r.backupAt).getTime()))})` : ''}. <button class="btn sm" id="bk-undo-btn">↩ Undo last restore</button></p>`;
       $('#bk-undo-btn').onclick = async () => {
-        if (!(await ask('Undo last restore', `Put back the data this device had before the restore of ${esc(U.fmtDT(r.at))}${r.cloud ? ', and reconnect it to the trust\'s cloud (it then syncs with the other devices as before)' : ''}? Anything entered on this device since that restore will be lost. You will be signed out.`, { danger: true, okText: 'Undo restore' }))) return;
-        try { await Store.undoRestore(); alert('The data from before the restore is back on this device. Please sign in again.'); Store.logout(true); location.reload(); }
+        if (!(await ask('Undo last restore', `Put back the data this device had before the restore of ${esc(U.fmtDT(r.at))}${r.cloud ? ', and reconnect it to the trust\'s cloud (it then syncs with the other devices as before)' : ''}? What this device has now is first saved to your Downloads folder (SGSMT-safety-…sgsmt), so nothing entered since the restore is lost. You will be signed out.`, { danger: true, okText: 'Undo restore' }))) return;
+        try { await Store.safetyDownload('before-undo'); await Store.undoRestore(); alert('The data from before the restore is back on this device. Please sign in again.'); Store.logout(true); location.reload(); }
         catch (er) { toast(er.message, 'bad'); }
       };
     });
@@ -1087,8 +1087,14 @@ const V = (() => {
       const file = e.target.files[0]; if (!file) return;
       const connected = Store.cloud.enabled, pending = Store.cloud.status.pending;
       if (!(await ask('Restore backup', `Replace ALL data on this device with <b>${esc(file.name)}</b>? You will be signed out and must sign in with a user ID / password that existed in that backup.`
-        + (connected ? `<br><br>⚠ This device is connected to the trust's cloud. It will be <b>disconnected</b> first, so the backup stays on this device only – the cloud copy and other devices are not changed.${pending ? ` <b>${pending} change(s) on this device are not uploaded yet</b> – they are kept and come back with Undo last restore.` : ''}` : ''), { danger: true, okText: connected ? 'Disconnect and restore' : 'Restore' }))) { e.target.value = ''; return; }
-      try { const at = await Store.restoreBackup(await U.readFileText(file), { disconnect: connected }); alert('Restored backup taken on ' + new Date(at).toLocaleString() + ' on this device. Please sign in again.'); Store.logout(true); location.reload(); }
+        + (connected ? `<br><br>⚠ This device is connected to the trust's cloud. It will be <b>disconnected</b> first, so the backup stays on this device only – the cloud copy and other devices are not changed.${pending ? ` <b>${pending} change(s) on this device are not uploaded yet</b> – they are uploaded first; if that is not possible the restore stops.` : ''}` : ''), { danger: true, okText: connected ? 'Disconnect and restore' : 'Restore' }))) { e.target.value = ''; return; }
+      try {
+        const text = await U.readFileText(file);
+        if (connected) { await Store.cloud.flush(); if (Store.unsynced()) throw new Error(`${Store.unsynced()} change(s) on this device could not be uploaded to the cloud yet – check the internet and try again, so nothing is lost.`); }
+        await Store.safetyDownload('before-restore');
+        const at = await Store.restoreBackup(text, { disconnect: connected });
+        alert('Restored backup taken on ' + new Date(at).toLocaleString() + ' on this device. The data it had before was saved to your Downloads folder (SGSMT-safety-…sgsmt). Please sign in again.'); Store.logout(true); location.reload();
+      }
       catch (er) { toast(er.message, 'bad'); }
     };
     const dl = (n, rows) => U.download(n + '_' + today() + '.csv', U.toCSV(rows));

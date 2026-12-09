@@ -603,6 +603,7 @@ const Store = (() => {
     /** new device (before sign-in): download the trust's data from the cloud. Replaces local data. */
     async join(code) {
       const c = cloudApi.parseCode(code);
+      if (unsynced()) throw new Error(`This device has ${unsynced()} change(s) that are not in the cloud yet. Sign in with the internet on so they upload first, then connect again.`);
       if (c.g) { // GitHub: download the encrypted files now, open them at sign-in
         const g = await GHVault.pull(c, null, { timeout: 60000 });
         const cur = await get('data'); if (cur) await put('data-before-restore', cur);
@@ -649,6 +650,7 @@ const Store = (() => {
     let b; try { b = JSON.parse(text); } catch (e) { throw new Error('This is not a valid backup file.'); }
     if (b.app !== 'sgsmt-mandir' || !b.auth || !b.data || !b.data.ct) throw new Error('This is not a Mandir Trust backup file.');
     if (cloud && !opts.disconnect) { const e = new Error('This device is connected to the trust’s cloud.'); e.code = 'CLOUD_CONNECTED'; throw e; }
+    if (unsynced()) throw new Error(`This device has ${unsynced()} change(s) that are not in the cloud yet. Sign in with the internet on so they upload first (the top bar shows “Synced”), then restore from 💾 Backup.`);
     const cur = await get('data');
     if (cur) await put('data-before-restore', cur);
     const curA = await get('auth'); if (curA) await put('auth-before-restore', curA);
@@ -660,6 +662,22 @@ const Store = (() => {
     chan && chan.postMessage({ rev: b.data.rev });
     return b.exportedAt;
   }
+  /**
+   * Safety file: before anything replaces this device's data (restore, undo, connecting to the cloud) the
+   * current data is downloaded as a normal, encrypted backup file – so nothing can be lost even if the
+   * browser's storage is later cleared. Returns false when there is nothing on the device to keep.
+   */
+  async function safetyDownload(reason) {
+    const recd = await get('data'), a = await get('auth');
+    if (!recd || !a || recd.gh || !recd.ct) return false;
+    const stamp = new Date(), p = (n) => String(n).padStart(2, '0');
+    const name = `SGSMT-safety-${reason}-${stamp.getFullYear()}-${p(stamp.getMonth() + 1)}-${p(stamp.getDate())}-${p(stamp.getHours())}${p(stamp.getMinutes())}.sgsmt`;
+    U.download(name, new Blob([JSON.stringify({ app: 'sgsmt-mandir', format: 1, safety: reason, exportedAt: stamp.toISOString(), auth: a, data: recd })], { type: 'application/json' }), 'application/json');
+    await new Promise(r => setTimeout(r, 400)); // let the download start before the data is replaced
+    return true;
+  }
+  /** changes made on this device that the cloud does not have yet */
+  const unsynced = () => (cloud ? Math.max(0, (cloud.seq || 0) - (cloud.pushed || 0)) : 0);
   /** the last restore on this device that can be undone: { at, backupAt } or null */
   async function lastRestore() { const s = await get('before-restore'); return s && s.data ? { at: s.at, backupAt: s.backupAt, cloud: !!s.cloud } : null; }
   /** put back exactly what this device had before the last restore (its data, users and cloud connection) */
@@ -677,7 +695,7 @@ const Store = (() => {
 
   return {
     init, setup, login, logout, commit, addUser, resetPassword, changeOwnPassword, setUserActive, setUserRole,
-    defaultBanks, nextNo, peekNo, maxUsed, clearTestData, backupBlob, restoreBackup, lastRestore, undoRestore, checkPassword, officialResources, setPin, removePin, loginPin, hasPin, checkPin, cloud: cloudApi,
+    defaultBanks, nextNo, peekNo, maxUsed, clearTestData, backupBlob, restoreBackup, lastRestore, undoRestore, safetyDownload, unsynced, checkPassword, officialResources, setPin, removePin, loginPin, hasPin, checkPin, cloud: cloudApi,
     get db() { return state.db; }, get session() { return session; },
   };
 })();

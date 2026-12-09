@@ -385,6 +385,7 @@ const Help = (() => {
         <li>The cloud keeps only encrypted data – it can be opened only with your users' passwords.</li>
         <li><b>Backup:</b> ${go('backup', '💾 Backup')} → download and keep the file on a pen drive / Google Drive every week. With Cloud Sync it contains the entries of <b>all devices</b> up to this device's last sync – the Backup screen shows when that was (press <b>Sync now</b> if it is not green).</li>
         <li><b>Restore</b> changes <b>only the device you restore on</b>. If that device is connected to the cloud it is <b>disconnected first</b>, so an old backup can never overwrite everyone's newer entries. <b>↩ Undo last restore</b> on 💾 Backup puts back what the device had (and reconnects it).</li>
+        <li><b>Nothing is lost:</b> before a restore, an undo or connecting a device, the app first saves what the device has to the Downloads folder as an <b>SGSMT-safety-…sgsmt</b> file (it can be restored like any backup). A device that has changes not yet uploaded to the cloud is not allowed to restore or reconnect until they are uploaded. The cloud itself keeps earlier versions (the last 30 saves and one per day for 30 days).</li>
       </ul>${cloudLinksHelp()}` },
 
     { id: 'payqr', icon: '📱', title: 'Showing the payment QR to a devotee', roles: STAFF, body: () => `

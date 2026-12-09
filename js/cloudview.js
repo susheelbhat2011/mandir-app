@@ -109,11 +109,13 @@ const CloudView = (() => {
     const m = U.modal(`<h3>☁️ Connect this device to the trust's cloud</h3>
       <p class="small">Paste the <b>device link code</b> from the administrator (Cloud Sync → Show device link code). The trust's data is downloaded to this device; then sign in with your own user ID and password.</p>
       <form id="jn-form"><label>Device link code<textarea name="code" rows="4" required placeholder="SGSMT1.…" style="font-family:monospace;font-size:12px"></textarea></label>
-      <p class="small muted">Any data already on this device is replaced by the cloud copy (a safety copy is kept).</p>
+      <p class="small muted">Any data already on this device is replaced by the cloud copy. It is first saved to your Downloads folder as an SGSMT-safety-…sgsmt file, so nothing is lost.</p>
       <div class="row" style="justify-content:flex-end"><button class="btn primary">Connect</button></div></form>`);
     $('#jn-form').onsubmit = async (e) => {
       e.preventDefault(); const b = e.target.querySelector('button'); b.disabled = true; b.textContent = 'Downloading…';
       try {
+        if (Store.unsynced()) throw new Error(`This device has ${Store.unsynced()} change(s) that are not in the cloud yet. Sign in with the internet on so they upload first, then connect again.`);
+        await Store.safetyDownload('before-connect');
         const r = await Store.cloud.join(e.target.code.value);
         m.close(); alert(`Connected. ${r.users} user(s) downloaded from the cloud${r.updatedAt ? ' (last saved ' + new Date(r.updatedAt).toLocaleString('en-IN') + (r.by ? ' by ' + r.by : '') + ')' : ''}. Now sign in with your user ID and password.`);
         location.reload();
