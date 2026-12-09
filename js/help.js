@@ -397,6 +397,11 @@ const Help = (() => {
         <li>The app checks the mobile, email and PAN format, and the Aadhaar check digit, and warns about a duplicate PAN / Aadhaar.</li>
         <li><b>Aadhaar is always shown masked</b> (XXXX XXXX 1234). The administrator can click 👁 to see one number for 30 seconds; print / Excel give masked numbers unless the administrator chooses full numbers. Every reveal, change and download is in the Audit Log.</li>
         <li>When a trustee steps down, fill in <b>Ceased to be trustee on</b> rather than deleting – the history stays; tick <i>Show former trustees</i> to see them.</li></ul>` },
+    { id: 'social', icon: '📣', title: 'Social media posts – the Content Studio', roles: ACC, body: () => `
+      <ul><li><b>📣 Social media posts ↗</b> (menu, below Trustees, and on the Dashboard) opens the trust's <b>Content Studio</b> on claude.ai in a new window. It is a separate page: nothing from this app (donors, receipts, accounts) is sent to it.</li>
+        <li>It drafts Facebook posts and website articles for festivals, donation appeals, the Kashmiri Pandit heritage series, Koshur language and Pandit recipes, with pictures and graphics. A trustee approves every post before it goes out.</li>
+        <li>To open it you need a free Claude account, and the administrator must share the Studio with you from its <b>Share</b> menu on claude.ai (trustees as Editors, volunteers as Contributors).</li>
+        <li>Shown to the administrator and the accountant. Donation figures quoted in an appeal are typed into the Studio by hand – check them against ${go('reports', '📈 Reports')} first.</li></ul>` },
     { id: 'security', icon: '🛡️', title: 'Security check – RLS, keys, ownership and limits', roles: ADM, body: () => `
       <p>${go('security', '🛡️ Security check')} (menu, Cloud Sync and the Dashboard cloud card) audits the trust's cloud store and explains every finding as ✔ passed, ⚠ look at, or ✖ fix – with what to do. It only reads; nothing is changed. Run it <b>once a month</b> and after any change in Supabase or GitHub. Each run is written to the Audit Log.</p>
       <table><tr><th>Area</th><th>Supabase</th><th>GitHub</th></tr>

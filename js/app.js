@@ -4,7 +4,7 @@ const App = (() => {
   const { $, $$, toast } = U;
   const PERMS = {
     admin: ['*'],
-    accountant: ['donate', 'expense', 'void', 'backdate', 'accounts', 'import', 'devotees', 'book', 'block', 'audit'],
+    accountant: ['donate', 'expense', 'void', 'backdate', 'accounts', 'import', 'devotees', 'book', 'block', 'audit', 'social'],
     cashier: ['donate', 'expense', 'devotees', 'book'],
     viewer: [],
   };

@@ -159,7 +159,10 @@ const U = (() => {
   const debounce = (fn, ms) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; };
   const sum = (arr, f = x => x) => round2(arr.reduce((a, x) => a + (Number(f(x)) || 0), 0));
 
-  return { $, $$, esc, uid, round2, inr, inrShort, amountInWords, today, toISO, parseISO, fmtDate, fmtDT, addDays, MONTHS, MONTHS_FULL, fy, fyRange,
+  // Social media Content Studio (a Claude page shared with trustees; each user signs in to Claude).
+  const SOCIAL_STUDIO_URL = 'https://claude.ai/artifact/JTF4hVUKUHRZ2zexD32YzP';
+
+  return { SOCIAL_STUDIO_URL, $, $$, esc, uid, round2, inr, inrShort, amountInWords, today, toISO, parseISO, fmtDate, fmtDT, addDays, MONTHS, MONTHS_FULL, fy, fyRange,
     markClean, isDirty, okToLeave,
     parseAnyDate, cleanMobile, isMobile, isEmail, isPAN, titleCase, parseCSV, toCSV, download, readFileText, readFileDataURL, readFileBuffer, loadScript,
     toast, modal, closeModal, ask, formData, debounce, sum };

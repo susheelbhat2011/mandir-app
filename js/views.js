@@ -150,6 +150,7 @@ const V = (() => {
       ['#payqr', '📱', 'Payment QR'],
       ['#/calendar', '📅', 'Booking Calendar'],
       ['#/receipts', '🧾', 'Receipts'],
+      can('social') && [U.SOCIAL_STUDIO_URL, '📣', 'Social media posts ↗'],
       ['#/flowcharts', '🗺️', 'How it works', 'ghost'],
     ].filter(Boolean);
     el.innerHTML = `<div class="dash">
@@ -159,7 +160,7 @@ const V = (() => {
           <h2 class="dh-hello">${greet}, ${esc(String(me.name || '').split(' ')[0] || 'Namaste')} <span aria-hidden="true">🙏</span></h2>
           <div class="dh-today"><span class="dh-label">Today's collection</span><span class="dh-amt">${inr(todayAmt)}</span><span class="dh-cnt">${todayD.length} receipt${todayD.length === 1 ? '' : 's'}${upcoming.filter(b => b.date === td).length ? ` · ${upcoming.filter(b => b.date === td).length} booking(s) today` : ''}</span></div>
         </div>
-        <nav class="dh-actions" aria-label="Quick actions">${actions.map(([h, ic, t, k]) => `<a class="dh-act ${k || ''}" href="${h}"><span>${ic}</span>${t}</a>`).join('')}</nav>
+        <nav class="dh-actions" aria-label="Quick actions">${actions.map(([h, ic, t, k]) => `<a class="dh-act ${k || ''}" href="${h}"${h.startsWith('https://') ? ' target="_blank" rel="noopener"' : ''}><span>${ic}</span>${t}</a>`).join('')}</nav>
       </section>
       <div class="dash-alerts">
       ${secondAdminBox()}
