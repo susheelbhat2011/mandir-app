@@ -45,7 +45,7 @@ const Trustees = (() => {
           ${former ? `<label class="chk" style="margin:10px 0 0"><input type="checkbox" id="tr-former" ${showFormer ? 'checked' : ''}> Show former trustees too</label>` : ''}</div>
         <div class="card"><div class="table-wrap"><table class="tr-table"><thead><tr><th>#</th><th>Trustee</th><th>Contact</th><th>Address</th><th>PAN</th><th>Aadhaar</th><th>Since</th>${isAdmin() ? '<th></th>' : ''}</tr></thead><tbody>
           ${rows.map((t, i) => `<tr class="${active(t) ? '' : 'void'}"><td>${i + 1}</td>
-            <td><b>${esc(t.name)}</b>${t.designation ? `<br><span class="tr-desig">${esc(t.designation)}</span>` : ''}${t.relation ? `<br><span class="small muted">Father's / Husband's name: ${esc(t.relation)}</span>` : ''}${t.signatory === 'yes' || !active(t) ? `<br>${t.signatory === 'yes' ? '<span class="badge ok">bank signatory</span> ' : ''}${active(t) ? '' : `<span class="badge">former, left ${esc(fmtDate(t.dateLeft))}</span>`}` : ''}</td>
+            <td><b>${esc(t.name)}</b>${t.designation ? `<br><span class="tr-desig">${esc(t.designation)}</span>` : ''}${t.signatory === 'yes' || !active(t) ? `<br>${t.signatory === 'yes' ? '<span class="badge ok">bank signatory</span> ' : ''}${active(t) ? '' : `<span class="badge">former, left ${esc(fmtDate(t.dateLeft))}</span>`}` : ''}</td>
             <td class="nowrap">${t.mobile ? `<a href="tel:${esc(t.mobile)}">${esc(t.mobile)}</a>` : ''}${t.email ? `<br><a href="mailto:${esc(t.email)}" class="small">${esc(t.email)}</a>` : ''}</td>
             <td class="small" style="max-width:260px">${esc(t.address || '')}</td>
             <td class="nowrap mono">${esc(t.pan || '')}</td>
