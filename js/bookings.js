@@ -16,7 +16,7 @@ const Bookings = (() => {
   const mins = (t) => { const m = /^(\d{1,2}):(\d{2})/.exec(t || ''); return m ? Number(m[1]) * 60 + Number(m[2]) : null; };
   const hhmm = (n) => String(Math.floor(n / 60)).padStart(2, '0') + ':' + String(n % 60).padStart(2, '0');
   /** "07:30" -> "7:30 am" */
-  const fmtTime = (t) => { const n = mins(t); if (n === null) return ''; const h = Math.floor(n / 60), mm = n % 60; return `${h % 12 || 12}:${String(mm).padStart(2, '0')} ${h < 12 ? 'am' : 'pm'}`; };
+  const fmtTime = (t) => { const n = mins(t); if (n === null) return ''; if (n === 720) return '12 noon'; if (n === 0) return '12 midnight'; const h = Math.floor(n / 60), mm = n % 60; return `${h % 12 || 12}:${String(mm).padStart(2, '0')} ${h < 12 ? 'am' : 'pm'}`; };
   const durMin = (r) => Math.round((Number(r && r.duration) || 4) * 60);
   /** other bookings of the same item, date and slot, earliest first */
   const sameSlot = (rid, date, slot, excludeId) => db().bookings.filter(b => b.status !== 'cancelled' && b.resourceId === rid && b.date === date && b.slot === slot && b.id !== excludeId)
@@ -46,7 +46,7 @@ const Bookings = (() => {
   const covers = (b, date) => b.date === date || (isFull(b.slot || '') && spanDays(b).includes(date));
   /** whole 24-hour periods charged for (at least 1) */
   const spanUnits = (b) => { const s = span(b); if (!s) return 1; const h = (new Date(stamp(s.toDate, s.toTime)) - new Date(stamp(s.fromDate, s.fromTime))) / 36e5; return Math.max(1, Math.ceil(h / 24 - 1e-9)); };
-  /** "14-12-2026, 12:00 pm to 15-12-2026, 12:00 pm" for full-day bookings; otherwise date · slot · arrival */
+  /** "14-12-2026, 12 noon to 15-12-2026, 12 noon" for full-day bookings; otherwise date · slot · arrival */
   function period(b) {
     const s = span(b);
     if (s) return `${fmtDate(s.fromDate)}, ${fmtTime(s.fromTime)} to ${fmtDate(s.toDate)}, ${fmtTime(s.toTime)}`;
@@ -181,7 +181,7 @@ const Bookings = (() => {
     const rateEdit = can('void'); // accountant/admin may change rate & discount
     const m = modal(`<h3>${existing ? 'Edit booking ' + esc(b.bookingNo) : 'New booking'}</h3><form id="bk-form" novalidate autocomplete="off">
       <div class="grid g3"><label>Venue / Puja *<select name="resourceId" id="bk-res">${activeRes().map(r => `<option value="${r.id}" ${r.id === rid ? 'selected' : ''}>${esc(r.kind)}: ${esc(r.name)}</option>`).join('')}</select></label>
-      <label>Date *<input type="date" name="date" id="bk-date" min="${today()}" value="${esc(b.date || pre.date || today())}"></label>
+      <label>Booking date *<input type="date" name="date" id="bk-date" min="${today()}" value="${esc(b.date || pre.date || today())}"></label>
       <label>Slot *<select name="slot" id="bk-slot"></select></label></div>
       <div id="bk-avail" class="small" style="margin:-4px 0 10px"></div>
       <div id="bk-timebox" class="hidden bk-timebox"></div>
@@ -363,7 +363,7 @@ const Bookings = (() => {
         <select id="bl-state"><option value="">Any status</option><option value="due">With pending payment</option><option value="tentative">Advance not paid</option><option value="cancelled">Cancelled</option></select>
         <select id="bl-res"><option value="">All venues &amp; pujas</option>${db().resources.map(r => `<option value="${r.id}">${esc(r.name)}</option>`).join('')}</select>
         <input id="bl-q" placeholder="Search name / mobile / booking no."></div>
-        <div class="table-wrap" style="max-height:65vh"><table><thead><tr><th>Booking</th><th>Date / Slot</th><th>Venue / Puja</th><th>Devotee</th><th class="num">Total</th><th class="num">Paid</th><th class="num">Pending</th><th>Status</th><th></th></tr></thead><tbody id="bl-body"></tbody></table></div></div>`;
+        <div class="table-wrap" style="max-height:65vh"><table><thead><tr><th>Booking</th><th>Booking date / Slot</th><th>Venue / Puja</th><th>Devotee</th><th class="num">Total</th><th class="num">Paid</th><th class="num">Pending</th><th>Status</th><th></th></tr></thead><tbody id="bl-body"></tbody></table></div></div>`;
     let rows = [];
     const render = () => {
       const td = today(), w = $('#bl-when').value, st = $('#bl-state').value, r = $('#bl-res').value, q = $('#bl-q').value.toLowerCase();
@@ -405,7 +405,7 @@ const Bookings = (() => {
         render();
       }
     };
-    $('#bl-csv').onclick = () => U.download(`bookings_${today()}.csv`, U.toCSV([['Booking No', 'Date', 'Slot', 'Arrival / From – To', 'Venue/Puja', 'Name', 'Mobile', 'Email', 'Occasion', 'Rate', 'Discount', 'Total', 'Advance Required', 'Paid', 'Pending', 'Status'],
+    $('#bl-csv').onclick = () => U.download(`bookings_${today()}.csv`, U.toCSV([['Booking No', 'Booking date', 'Slot', 'Arrival / From – To', 'Venue/Puja', 'Name', 'Mobile', 'Email', 'Occasion', 'Rate', 'Discount', 'Total', 'Advance Required', 'Paid', 'Pending', 'Status'],
       ...rows.map(b => { const f = V.bookingFinance(b); return [b.bookingNo, fmtDate(b.date), b.slot, span(b) ? period(b) : fmtTime(b.arrival), (res(b.resourceId) || {}).name, b.name, b.mobile, b.email, b.occasion, b.rate, b.discount, f.total, b.advance, f.paid, f.pending, bookingState(b).label]; })]));
   }
 
