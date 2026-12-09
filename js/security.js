@@ -15,7 +15,7 @@ const Security = (() => {
 
   /** turn the facts from Store.cloud.securityCheck() into findings: {area, status: ok|warn|bad, title, detail, fix} */
   function evaluate(f) {
-    const out = [], add = (area, status, title, detail = '', fix = '') => out.push({ area, status, title, detail, fix });
+    const out = [], add = (area, status, title, detail = '', fix = '', extra = '') => out.push({ area, status, title, detail, fix, extra });
     if (f.kind === 'supabase') {
       const k = f.key || {};
       // ---- keys (what this device holds) ----
@@ -70,8 +70,11 @@ const Security = (() => {
       if (f.tokenKind === 'fine-grained') add('keys', 'ok', 'Fine-grained token', 'The token can be limited to this one repository.', 'On GitHub, keep “Repository access: Only select repositories” and “Contents: Read and write” only.');
       else add('keys', 'warn', `${f.tokenKind === 'classic' ? 'Classic' : 'Unrecognised'} token`, `A classic token works on every repository of the account${g.scopes ? ' (scopes: ' + esc(g.scopes) + ')' : ''}.`, 'Make a fine-grained token for this repository only, then Cloud Sync → 🔑 Update token / link code.');
       if (g.scopes && /(^|,\s*)(admin|delete_repo|workflow|admin:org)/.test(g.scopes)) add('keys', 'bad', 'The token has administrator scopes', esc(g.scopes), 'Replace it with a fine-grained token that has only Contents: Read and write.');
-      if (g.tokenExpires) { const d = Math.round((new Date(g.tokenExpires) - Date.now()) / 864e5); add('keys', d > 30 ? 'ok' : d > 0 ? 'warn' : 'bad', `Token expires in ${d} day${d === 1 ? '' : 's'}`, fmtDate(U.toISO(new Date(g.tokenExpires))), d > 30 ? '' : 'Create a new token before then and use Cloud Sync → 🔑 Update token / link code.'); }
-      else add('keys', 'warn', 'Token expiry date not visible to the app', 'GitHub does not tell browsers when a token expires.', 'Check the date on GitHub → Settings → Fine-grained tokens, and renew before it.');
+      const manual = Store.db.settings.ghTokenExpiry || '', expIso = g.tokenExpires ? U.toISO(new Date(g.tokenExpires)) : manual;
+      const expForm = `<div class="sec-exp"><label>Token expiry date (as shown on GitHub)<input type="date" id="sec-exp" value="${esc(manual)}" min="${U.today()}"></label><button class="btn sm primary" id="sec-exp-save">Save date</button> <a href="https://github.com/settings/personal-access-tokens" target="_blank" rel="noopener">Open GitHub tokens ↗</a></div>`;
+      if (expIso) { const d = Math.round((new Date(expIso + 'T00:00:00') - new Date(U.today() + 'T00:00:00')) / 864e5);
+        add('keys', d > 30 ? 'ok' : d > 0 ? 'warn' : 'bad', d > 0 ? `Token expires in ${d} day${d === 1 ? '' : 's'} – ${fmtDate(expIso)}` : `Token expired on ${fmtDate(expIso)}`, g.tokenExpires ? 'Date reported by GitHub.' : 'Date entered by the administrator. The Dashboard and Cloud Sync warn 30 days before it.', d > 30 ? '' : 'Create a new fine-grained token for the same repository (Contents: Read and write), then Cloud Sync → 🔑 Update token / link code, and enter the new date here.', g.tokenExpires ? '' : expForm); }
+      else add('keys', 'warn', 'Token expiry date not recorded', 'GitHub does not tell browsers when a token expires, so enter the date once – the app will then remind you 30 days before.', 'GitHub → Settings → Developer settings → Fine-grained tokens → the trust\'s token → note the “Expires on” date → enter it below.', expForm);
       add('own', 'ok', `Owner: ${esc(g.owner || '–')} (${esc(g.ownerType || '?')})`, g.ownerType === 'Organization' ? 'Owned by an organisation – members\' access is managed there.' : 'Owned by a personal account – that person controls the data store.', g.ownerType === 'Organization' ? '' : 'Make sure a second trustee can reach the account (or move the repository to a GitHub organisation).');
       if (g.permissions) add('own', g.permissions.push ? 'ok' : 'bad', `Token can ${g.permissions.push ? 'read and write' : 'only read'}`, '', g.permissions.push ? '' : 'Give the token “Contents: Read and write”.');
       if (g.archived) add('own', 'bad', 'Repository is archived (read-only)', '', 'GitHub → Settings → Unarchive.');
@@ -88,7 +91,7 @@ const Security = (() => {
     return `<div class="sec-sum"><span class="sec-pill ok">✔ ${n('ok')} passed</span><span class="sec-pill warn">⚠ ${n('warn')} to look at</span><span class="sec-pill bad">✖ ${n('bad')} to fix</span></div>
       ${AREAS.map(([k, ic, t]) => { const list = findings.filter(x => x.area === k); if (!list.length) return '';
         const worst = list.some(x => x.status === 'bad') ? 'bad' : list.some(x => x.status === 'warn') ? 'warn' : 'ok';
-        return `<section class="sec-area"><h4><span class="sec-dot ${worst}">${ICON[worst]}</span>${ic} ${esc(t)}</h4><ul>${list.map(x => `<li class="sec-${x.status}"><span class="sec-ic">${ICON[x.status]}</span><div><b>${x.title}</b>${x.detail ? `<span>${x.detail}</span>` : ''}${x.fix ? `<em>What to do: ${x.fix}</em>` : ''}</div></li>`).join('')}</ul></section>`; }).join('')}`;
+        return `<section class="sec-area"><h4><span class="sec-dot ${worst}">${ICON[worst]}</span>${ic} ${esc(t)}</h4><ul>${list.map(x => `<li class="sec-${x.status}"><span class="sec-ic">${ICON[x.status]}</span><div><b>${x.title}</b>${x.detail ? `<span>${x.detail}</span>` : ''}${x.fix ? `<em>What to do: ${x.fix}</em>` : ''}${x.extra || ''}</div></li>`).join('')}</ul></section>`; }).join('')}`;
   }
 
   function lastLine() {
@@ -97,7 +100,14 @@ const Security = (() => {
     return `Last run ${days ? days + ' day' + (days === 1 ? '' : 's') + ' ago' : 'today'} by ${esc(r.by)}: ✔ ${r.ok} · ⚠ ${r.warn} · ✖ ${r.bad}`;
   }
   /** for the Dashboard: a one-liner, or a nudge when the check is old or failing */
+  /** days until the GitHub token expires (date entered by the administrator), or null */
+  function tokenDays() {
+    const e = Store.cloud.status.kind === 'github' && Store.db.settings.ghTokenExpiry; if (!e) return null;
+    return Math.round((new Date(e + 'T00:00:00') - new Date(U.today() + 'T00:00:00')) / 864e5);
+  }
   function dashLine() {
+    const td = tokenDays();
+    if (td !== null && td <= 30) return `<span class="badge ${td > 0 ? 'warn' : 'bad'}">🔑 GitHub token ${td > 0 ? 'expires in ' + td + ' day' + (td === 1 ? '' : 's') : 'has expired'}</span>`;
     const r = Store.db.settings.securityCheck;
     if (!r) return '<span class="badge warn">🛡️ security check not run yet</span>';
     const days = Math.floor((Date.now() - r.at) / 864e5);
@@ -111,6 +121,10 @@ const Security = (() => {
       if (!facts.kind) { out.innerHTML = '<div class="warnbox">This device is not connected to the cloud – there is nothing to check yet. Connect it on <a href="#/cloud">☁️ Cloud Sync</a>.</div>'; return; }
       const f = evaluate(facts), n = (s) => f.filter(x => x.status === s).length;
       out.innerHTML = report(f);
+      $('#sec-exp-save') && ($('#sec-exp-save').onclick = async () => {
+        const v = $('#sec-exp').value; if (!v) { toast('Pick the expiry date first', 'bad'); return; }
+        Store.db.settings.ghTokenExpiry = v; await Store.commit('GH_TOKEN_EXPIRY', 'GitHub token expires on ' + fmtDate(v)); toast('Saved – the app will remind you 30 days before', 'ok'); run(out);
+      });
       const s = Store.db.settings;
       s.securityCheck = { at: Date.now(), by: Store.session.username, kind: facts.kind, ok: n('ok'), warn: n('warn'), bad: n('bad') };
       if (facts.kind === 'supabase' && facts.server && facts.server.version >= 3) { s.supaScript2 = true; s.supaScript3 = true; }
@@ -131,5 +145,5 @@ const Security = (() => {
     $('#sec-print').onclick = () => { const a = $('#print-area'); a.className = 'report'; a.innerHTML = `<h2>${esc(Store.db.settings.trustName)} – cloud security check</h2><p>${esc(fmtDate(U.today()))} · ${lastLine()}</p>` + ($('#sec-out').innerHTML || '<p>Run the check first.</p>'); window.print(); };
     if (st.enabled) run($('#sec-out'));
   }
-  return { view, evaluate, dashLine, lastLine };
+  return { view, evaluate, dashLine, lastLine, tokenDays };
 })();

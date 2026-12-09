@@ -585,7 +585,9 @@ const Store = (() => {
       const c = cloudApi.parseCode(code);
       if (!cloud) throw new Error('This device is not connected yet – use “Connect this device to the trust\'s cloud” on the sign-in screen.');
       if (cloud.g ? c.r !== cloud.r : c.v !== cloud.v) throw new Error('This link code is for a different data store than the one this device uses.');
+      const newToken = cloud.g && c.t !== cloud.t;
       Object.assign(cloud, c); await put('cloud', cloud);
+      if (newToken && state.db.settings.ghTokenExpiry) { delete state.db.settings.ghTokenExpiry; await commit('GH_TOKEN_EXPIRY', 'new GitHub token – enter its expiry date in the Security check'); }
       await cloudSync({ force: true, timeout: 15000 });
     },
     parseCode(code) {

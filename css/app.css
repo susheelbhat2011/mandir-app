@@ -375,3 +375,4 @@ a.btn{text-decoration:none}
 .sec-area li em{display:block;font-style:normal;margin-top:4px;font-size:12.5px;background:#fbf6f1;border-left:3px solid #e0a100;padding:5px 8px;border-radius:0 6px 6px 0}
 .sec-ic{flex:0 0 18px;font-weight:700}.sec-ok .sec-ic{color:#0a7d27}.sec-warn .sec-ic{color:#d98a00}.sec-bad .sec-ic{color:#c62828}
 .badge.bad{background:#fdeaea;color:#c62828}
+.sec-exp{display:flex;flex-wrap:wrap;align-items:flex-end;gap:10px;margin-top:8px}.sec-exp label{margin:0;font-size:12px}.sec-exp input{width:auto;min-width:170px}.sec-exp a{font-size:12.5px}

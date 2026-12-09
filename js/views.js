@@ -163,6 +163,7 @@ const V = (() => {
       <div class="dash-alerts">
       ${secondAdminBox()}
       ${Finance.dashboardBox()}
+      ${(() => { const d = can('users') && typeof Security !== 'undefined' ? Security.tokenDays() : null; return d !== null && d <= 30 ? `<div class="warnbox">🔑 The GitHub access token ${d > 0 ? `expires in <b>${d} day${d === 1 ? '' : 's'}</b>` : '<b>has expired</b> – devices cannot sync'}. Create a new fine-grained token for the same repository, then <a href="#/cloud">Cloud Sync → 🔑 Update token / link code</a>, and enter the new date in the <a href="#/security">🛡️ Security check</a>.</div>` : ''; })()}
       ${can('accounts') && Categorise.count() ? `<div class="warnbox">🏷️ <b>${Categorise.count()}</b> bank / Paytm entries (${inr(sum(Categorise.pending(), t => t.amount))}) were put under a guessed category. <a href="#/categorise">Tell the app what they are</a> – it takes one click per payee.</div>` : ''}
       ${daysSinceBackup === null || daysSinceBackup >= 7 ? `<div class="warnbox">💾 ${daysSinceBackup === null ? 'No backup has been taken yet.' : `Last backup was ${daysSinceBackup} days ago.`} ${Store.cloud.enabled ? 'The cloud keeps the shared copy, but keep your own copy too' : 'Data is stored only in this browser'} – <a href="#/backup">download a backup now</a> and keep it on a pen-drive / Google Drive.</div>` : ''}
       </div>
