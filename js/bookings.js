@@ -137,7 +137,7 @@ const Bookings = (() => {
     $('#cal-today').onclick = () => { calMonth = td.slice(0, 7); calendar(el); };
     $('#cal-res').onchange = (e) => { calRes = e.target.value; calendar(el); };
     $('#cal-grid').onclick = (e) => { const d = e.target.closest('.day'); if (d) dayPanel(d.dataset.date, () => calendar(el)); };
-    $('#cal-new') && ($('#cal-new').onclick = () => bookingForm({ date: td, resourceId: calRes }, () => calendar(el)));
+    $('#cal-new') && ($('#cal-new').onclick = () => bookingForm({ resourceId: calRes }, () => calendar(el)));
     $('#cal-block') && ($('#cal-block').onclick = () => blockForm({ from: td, resourceId: calRes || 'ALL' }, () => calendar(el)));
   }
 
@@ -182,7 +182,7 @@ const Bookings = (() => {
     const m = modal(`<h3>${existing ? 'Edit booking ' + esc(b.bookingNo) : 'New booking'}</h3><form id="bk-form" novalidate autocomplete="off">
       <div class="grid g3"><label>Booking date &amp; time <span class="muted">(automatic)</span><input id="bk-when" readonly tabindex="-1" value="${esc(U.fmtDT(existing && b.createdAt ? b.createdAt : Date.now()))}"></label></div>
       <div class="grid g3"><label>Venue / Puja *<select name="resourceId" id="bk-res">${activeRes().map(r => `<option value="${r.id}" ${r.id === rid ? 'selected' : ''}>${esc(r.kind)}: ${esc(r.name)}</option>`).join('')}</select></label>
-      <label>Event date *<input type="date" name="date" id="bk-date" min="${today()}" value="${esc(b.date || pre.date || today())}"></label>
+      <label>Event date *<input type="date" name="date" id="bk-date" min="${today()}" value="${esc(b.date || pre.date || '')}"></label>
       <label>Slot *<select name="slot" id="bk-slot"></select></label></div>
       <div id="bk-avail" class="small" style="margin:-4px 0 10px"></div>
       <div id="bk-timebox" class="hidden bk-timebox"></div>
@@ -213,6 +213,8 @@ const Bookings = (() => {
     const spanBox = (resetTimes) => {
       const box = $('#bk-span'), full = isFull(f.slot.value || '');
       box.classList.toggle('hidden', !full); if (!full) return;
+      // no event date yet: from / to stay blank until it is chosen
+      if (!f.date.value) { $('#bk-fdate').value = ''; f.fromTime.value = ''; f.toDate.value = ''; f.toTime.value = ''; spanFor = ''; $('#bk-span-msg').innerHTML = '<span class="muted">Choose the event date first – the from and to dates are then filled in (12 noon to 12 noon the next day).</span>'; return; }
       const s0 = existing && b.date === f.date.value && isFull(b.slot || '') && !resetTimes ? span(b) : null;
       if (spanFor !== f.date.value || resetTimes) {
         const prevTo = spanFor && f.toDate.value ? Math.round((new Date(f.toDate.value) - new Date(spanFor)) / 864e5) : 1;
@@ -235,11 +237,12 @@ const Bookings = (() => {
     const price = (reset, addonChange) => {
       const r = res(f.resourceId.value);
       spanBox(false);
-      if (reset || !f.rate.value) f.rate.value = existing && !reset ? b.rate : rateFor(r, f.slot.value) * (isFull(f.slot.value || '') ? spanUnits(cand()) : 1);
+      if (reset || !f.rate.value) f.rate.value = existing && !reset ? b.rate : rateFor(r, f.slot.value) * (isFull(f.slot.value || '') && f.date.value ? spanUnits(cand()) : 1);
       const tot = Math.max(0, (Number(f.rate.value) || 0) + sum(addonsSel(), a => a.rate) - (Number(f.discount.value) || 0));
       // full payment needed for confirmation when the advance equals the rate
       if (reset || f.advance.value === '' || (addonChange && Number(r.advance) >= Number(r.rate))) f.advance.value = existing && !reset && !addonChange ? b.advance : (Number(r.advance) >= Number(r.rate) ? tot : r.advance);
       $('#bk-total').value = inr(tot);
+      if (!f.date.value) { $('#bk-avail').innerHTML = '<span class="muted">Choose the event date to check availability.</span>'; return timeBox(); }
       const c = conflictFor(cand(), b.id);
       $('#bk-avail').innerHTML = c ? `<span class="badge bad">Not available</span> ${esc(c)}` : '<span class="badge ok">Available</span>';
       timeBox();
@@ -248,7 +251,7 @@ const Bookings = (() => {
     let tbKey = '';
     const timeBox = () => {
       const r = res(f.resourceId.value), box = $('#bk-timebox');
-      if (!r || !r.timed) { box.classList.add('hidden'); box.innerHTML = ''; tbKey = ''; return; }
+      if (!r || !r.timed || !f.date.value) { box.classList.add('hidden'); box.innerHTML = ''; tbKey = ''; return; }
       const key = [r.id, f.date.value, f.slot.value].join('|'); if (key === tbKey) return checkTime(); tbKey = key;
       const others = sameSlot(r.id, f.date.value, f.slot.value, b.id);
       const keep = f.arrival ? f.arrival.value : (b.arrival || '');
@@ -286,7 +289,8 @@ const Bookings = (() => {
       if (!U.isMobile(x.mobile)) return toast('Enter a valid mobile number.', 'bad');
       if (!x.name) return toast('Name is required.', 'bad');
       if (!U.isEmail(x.email)) return toast('Invalid email.', 'bad');
-      if (!x.date || (x.date < today() && (!existing || x.date !== b.date))) return toast('Choose today or a future date.', 'bad');
+      if (!x.date) return toast('Choose the event date.', 'bad');
+      if ((x.date < today() && (!existing || x.date !== b.date))) return toast('Choose today or a future date.', 'bad');
       if (isFull(x.slot)) {
         x.fromTime = x.fromTime || NOON; x.toDate = x.toDate || U.addDays(x.date, 1); x.toTime = x.toTime || NOON;
         if (stamp(x.toDate, x.toTime) <= stamp(x.date, x.fromTime)) return toast('The “to” date and time must be after the “from” time.', 'bad');
