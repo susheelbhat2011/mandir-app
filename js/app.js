@@ -32,6 +32,7 @@ const App = (() => {
     const name = ROUTES[path] ? path : 'dashboard';
     const params = Object.fromEntries(new URLSearchParams(qs || ''));
     $$('#sidebar a').forEach(a => a.classList.toggle('active', a.dataset.route === name));
+    navGroups();
     $('#sidebar').classList.remove('open');
     U.closeModal();
     // in-app history position, so "← Back" never leaves the app
@@ -69,6 +70,31 @@ const App = (() => {
     document.title = s.trustName + ' – Donations & Accounts';
   }
 
+  // ---- side menu sections: fold / unfold (remembered on this device); the section of the open screen stays open;
+  //      a section is hidden when this user cannot open anything in it
+  const NAV_KEY = 'sgsmt-nav-folded';
+  const folded = () => { try { return JSON.parse(localStorage.getItem(NAV_KEY) || '[]'); } catch (e) { return []; } };
+  function navGroups() {
+    const f = folded();
+    $$('#sidebar .nav-group').forEach(g => {
+      const items = $$('a', g), visible = items.filter(a => !a.classList.contains('hidden'));
+      g.classList.toggle('hidden', !visible.length);
+      const hasActive = items.some(a => a.classList.contains('active'));
+      const shut = f.includes(g.dataset.group) && !hasActive;
+      g.classList.toggle('folded', shut); g.classList.toggle('current', hasActive);
+      $('.nav-head', g).setAttribute('aria-expanded', String(!shut));
+    });
+  }
+  function navSetup() {
+    $$('#sidebar .nav-head').forEach(h => h.onclick = () => {
+      const g = h.closest('.nav-group'), id = g.dataset.group, f = folded().filter(x => x !== id);
+      if (!g.classList.contains('folded')) f.push(id);
+      try { localStorage.setItem(NAV_KEY, JSON.stringify(f)); } catch (e) { /* private mode */ }
+      g.classList.toggle('folded'); h.setAttribute('aria-expanded', String(!g.classList.contains('folded')));
+    });
+    $('#nav-backdrop').onclick = () => $('#sidebar').classList.remove('open');
+  }
+
   /** hide the report screens this user may not open */
   function reportMenu() {
     const r = $('#sidebar a[data-route="reports"]'), m = $('#sidebar a[data-route="mis"]'), x = $('#sidebar a[data-route="analysis"]');
@@ -80,7 +106,7 @@ const App = (() => {
     $('#auth-screen').classList.add('hidden'); $('#app').classList.remove('hidden');
     $('#user-chip').textContent = `${s.name} · ${s.role}`; $('#user-chip').title = 'My sign-in: passcode, remember user ID, password'; $('#user-chip').style.cursor = 'pointer';
     $$('#sidebar a[data-perm]').forEach(a => a.classList.toggle('hidden', !can(a.dataset.perm)));
-    reportMenu();
+    reportMenu(); navGroups();
     try { const n = V.normalizeDevotees(); if (n) Store.commit('MIGRATE_DEVOTEES', n + ' records split into title / first / last name and address lines'); } catch (e) { console.error(e); }
     brand(); startIdleTimer(); route(); cloudChip(); startPolling();
     if (s.mustChange) setTimeout(() => V.changePassword(true), 300);
@@ -312,6 +338,7 @@ const App = (() => {
     // a modal closed / form submitted → apply waiting remote changes
     setInterval(() => { if (pendingRender && Store.session && canApplyRemote()) { pendingRender = false; const y = window.scrollY; route(); window.scrollTo(0, y); } }, 3000);
     $('#menu-toggle').onclick = () => $('#sidebar').classList.toggle('open');
+    navSetup();
     $('#user-chip').onclick = mySignIn;
     $('#nav-mysignin').onclick = (e) => { e.preventDefault(); $('#sidebar').classList.remove('open'); mySignIn(); };
     $('#nav-install').onclick = (e) => { e.preventDefault(); $('#sidebar').classList.remove('open'); install(); };

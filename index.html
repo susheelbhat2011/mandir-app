@@ -96,40 +96,78 @@
     <span class="user-chip" id="user-chip"></span>
     <button class="btn ghost" id="logout-btn">Sign out</button>
   </header>
-  <nav class="sidebar" id="sidebar">
-    <a href="#/dashboard" data-route="dashboard">📊 Dashboard</a>
-    <a href="#/help" data-route="help">❓ Help – how to use</a>
-    <a href="#/flowcharts" data-route="flowcharts">🗺️ Flowcharts</a>
-    <a href="#/donate" data-route="donate" data-perm="donate">🙏 New Donation</a>
-    <a href="#payqr" data-payqr>📱 Payment QR (show / send)</a>
-    <a href="#/paytm" data-route="paytm" data-perm="donate">📲 Receipts from Paytm</a>
-    <a href="#/expenses" data-route="expenses" data-perm="expense">💸 Expenses / Vouchers</a>
-    <a href="#/receipts" data-route="receipts">🧾 Receipts</a>
-    <a href="#/devotees" data-route="devotees">👥 Members / Devotees</a>
-    <a href="#/calendar" data-route="calendar">📅 Booking Calendar</a>
-    <a href="#/bookings" data-route="bookings">📋 Bookings</a>
-    <a href="#/mis" data-route="mis">👤 Donor MIS</a>
-    <a href="#/accounts" data-route="accounts" data-perm="accounts">📒 Accounts</a>
-    <a href="#/heads" data-route="heads" data-perm="accounts">🗂️ Heads of Account</a>
-    <a href="#/analysis" data-route="analysis">📊 Expense Analysis</a>
-    <a href="#/reconcile" data-route="reconcile" data-perm="accounts">🏦 Bank / Paytm Tally</a>
-    <a href="#/categorise" data-route="categorise" data-perm="accounts">🏷️ Categorise Payments</a>
-    <a href="#/audited" data-route="audited" data-perm="accounts">📑 Audited Accounts</a>
-    <a href="#/import" data-route="import" data-perm="import">⬆️ Upload Data</a>
-    <a href="#/reports" data-route="reports">📈 Reports</a>
-    <a href="#/yearend" data-route="yearend" data-perm="expense">📅 Year-end &amp; Reminders</a>
-    <a href="#/settings" data-route="settings" data-perm="settings">⚙️ Settings</a>
-    <a href="#/trustees" data-route="trustees" data-perm="accounts">🏛️ Trustees</a>
-    <a href="https://claude.ai/artifact/JTF4hVUKUHRZ2zexD32YzP" target="_blank" rel="noopener" data-perm="social" id="nav-social" title="Opens the Content Studio on claude.ai in a new window">📣 Social media posts ↗</a>
-    <a href="#/users" data-route="users" data-perm="users">🔐 Users</a>
-    <a href="#/approvals" data-route="approvals">✅ Approvals</a>
-    <a href="#/cloud" data-route="cloud">☁️ Cloud Sync</a>
-    <a href="#/security" data-route="security" data-perm="users">🛡️ Security check</a>
-    <a href="#" id="nav-mysignin">🔢 My sign-in / passcode</a>
-    <a href="#" id="nav-install" class="install-btn hidden">📲 Install app icon</a>
-    <a href="#/backup" data-route="backup">💾 Backup</a>
-    <a href="#/audit" data-route="audit" data-perm="audit">🕵️ Audit Log</a>
+  <nav class="sidebar" id="sidebar" aria-label="Main menu">
+    <div class="nav-top">
+      <a href="#/dashboard" data-route="dashboard"><span class="ni" aria-hidden="true">📊</span><span class="nt">Dashboard</span></a>
+    </div>
+    <div class="nav-group" data-group="daily">
+      <button type="button" class="nav-head" aria-expanded="true"><span>Daily work</span><span class="nav-chev" aria-hidden="true">▾</span></button>
+      <div class="nav-items">
+        <a href="#/donate" data-route="donate" data-perm="donate"><span class="ni" aria-hidden="true">🙏</span><span class="nt">New Donation</span></a>
+        <a href="#payqr" data-payqr title="Show the QR to a devotee, or send it"><span class="ni" aria-hidden="true">📱</span><span class="nt">Payment QR</span></a>
+        <a href="#/paytm" data-route="paytm" data-perm="donate"><span class="ni" aria-hidden="true">📲</span><span class="nt">Receipts from Paytm</span></a>
+        <a href="#/receipts" data-route="receipts"><span class="ni" aria-hidden="true">🧾</span><span class="nt">Receipts</span></a>
+        <a href="#/expenses" data-route="expenses" data-perm="expense"><span class="ni" aria-hidden="true">💸</span><span class="nt">Expenses / Vouchers</span></a>
+        <a href="#/approvals" data-route="approvals"><span class="ni" aria-hidden="true">✅</span><span class="nt">Approvals</span></a>
+      </div>
+    </div>
+    <div class="nav-group" data-group="people">
+      <button type="button" class="nav-head" aria-expanded="true"><span>People &amp; bookings</span><span class="nav-chev" aria-hidden="true">▾</span></button>
+      <div class="nav-items">
+        <a href="#/devotees" data-route="devotees"><span class="ni" aria-hidden="true">👥</span><span class="nt">Members / Devotees</span></a>
+        <a href="#/mis" data-route="mis"><span class="ni" aria-hidden="true">👤</span><span class="nt">Donor MIS</span></a>
+        <a href="#/calendar" data-route="calendar"><span class="ni" aria-hidden="true">📅</span><span class="nt">Booking Calendar</span></a>
+        <a href="#/bookings" data-route="bookings"><span class="ni" aria-hidden="true">📋</span><span class="nt">Bookings</span></a>
+      </div>
+    </div>
+    <div class="nav-group" data-group="accounts">
+      <button type="button" class="nav-head" aria-expanded="true"><span>Accounts</span><span class="nav-chev" aria-hidden="true">▾</span></button>
+      <div class="nav-items">
+        <a href="#/accounts" data-route="accounts" data-perm="accounts"><span class="ni" aria-hidden="true">📒</span><span class="nt">Accounts</span></a>
+        <a href="#/heads" data-route="heads" data-perm="accounts"><span class="ni" aria-hidden="true">🗂️</span><span class="nt">Heads of Account</span></a>
+        <a href="#/reconcile" data-route="reconcile" data-perm="accounts"><span class="ni" aria-hidden="true">🏦</span><span class="nt">Bank / Paytm Tally</span></a>
+        <a href="#/categorise" data-route="categorise" data-perm="accounts"><span class="ni" aria-hidden="true">🏷️</span><span class="nt">Categorise Payments</span></a>
+        <a href="#/import" data-route="import" data-perm="import"><span class="ni" aria-hidden="true">⬆️</span><span class="nt">Upload Data</span></a>
+        <a href="#/audited" data-route="audited" data-perm="accounts"><span class="ni" aria-hidden="true">📑</span><span class="nt">Audited Accounts</span></a>
+      </div>
+    </div>
+    <div class="nav-group" data-group="reports">
+      <button type="button" class="nav-head" aria-expanded="true"><span>Reports &amp; year-end</span><span class="nav-chev" aria-hidden="true">▾</span></button>
+      <div class="nav-items">
+        <a href="#/reports" data-route="reports"><span class="ni" aria-hidden="true">📈</span><span class="nt">Reports</span></a>
+        <a href="#/analysis" data-route="analysis"><span class="ni" aria-hidden="true">📊</span><span class="nt">Expense Analysis</span></a>
+        <a href="#/yearend" data-route="yearend" data-perm="expense"><span class="ni" aria-hidden="true">📅</span><span class="nt">Year-end &amp; Reminders</span></a>
+      </div>
+    </div>
+    <div class="nav-group" data-group="trust">
+      <button type="button" class="nav-head" aria-expanded="true"><span>Trust</span><span class="nav-chev" aria-hidden="true">▾</span></button>
+      <div class="nav-items">
+        <a href="#/trustees" data-route="trustees" data-perm="accounts"><span class="ni" aria-hidden="true">🏛️</span><span class="nt">Trustees</span></a>
+        <a href="https://claude.ai/artifact/JTF4hVUKUHRZ2zexD32YzP" target="_blank" rel="noopener" data-perm="social" id="nav-social" title="Opens the Content Studio on claude.ai in a new window"><span class="ni" aria-hidden="true">📣</span><span class="nt">Social media posts ↗</span></a>
+        <a href="#/settings" data-route="settings" data-perm="settings"><span class="ni" aria-hidden="true">⚙️</span><span class="nt">Settings</span></a>
+      </div>
+    </div>
+    <div class="nav-group" data-group="data">
+      <button type="button" class="nav-head" aria-expanded="true"><span>Data &amp; security</span><span class="nav-chev" aria-hidden="true">▾</span></button>
+      <div class="nav-items">
+        <a href="#/cloud" data-route="cloud"><span class="ni" aria-hidden="true">☁️</span><span class="nt">Cloud Sync</span></a>
+        <a href="#/backup" data-route="backup"><span class="ni" aria-hidden="true">💾</span><span class="nt">Backup</span></a>
+        <a href="#/users" data-route="users" data-perm="users"><span class="ni" aria-hidden="true">🔐</span><span class="nt">Users</span></a>
+        <a href="#/security" data-route="security" data-perm="users"><span class="ni" aria-hidden="true">🛡️</span><span class="nt">Security check</span></a>
+        <a href="#/audit" data-route="audit" data-perm="audit"><span class="ni" aria-hidden="true">🕵️</span><span class="nt">Audit Log</span></a>
+        <a href="#" id="nav-mysignin"><span class="ni" aria-hidden="true">🔢</span><span class="nt">My sign-in / passcode</span></a>
+        <a href="#" id="nav-install" class="install-btn hidden"><span class="ni" aria-hidden="true">📲</span><span class="nt">Install app icon</span></a>
+      </div>
+    </div>
+    <div class="nav-group" data-group="help">
+      <button type="button" class="nav-head" aria-expanded="true"><span>Help</span><span class="nav-chev" aria-hidden="true">▾</span></button>
+      <div class="nav-items">
+        <a href="#/help" data-route="help"><span class="ni" aria-hidden="true">❓</span><span class="nt">Help – how to use</span></a>
+        <a href="#/flowcharts" data-route="flowcharts"><span class="ni" aria-hidden="true">🗺️</span><span class="nt">Flowcharts</span></a>
+      </div>
+    </div>
   </nav>
+  <div class="nav-backdrop" id="nav-backdrop"></div>
   <div class="view">
     <div id="backbar" class="backbar hidden"><button class="btn sm" id="bk-back" title="Back to the previous screen">← Back</button><button class="btn sm ghost" id="bk-home" title="Dashboard">🏠 Home</button></div>
     <main id="view"></main>
