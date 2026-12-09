@@ -93,9 +93,9 @@ const GHVault = (() => {
    * Latest copy from GitHub. Downloads only files that changed since the cached copy; nothing is decrypted here
    * (works before sign-in). cache = { rev, tree, etag, files: { path: { sha, rec, h } } }
    */
-  async function pull(c, cache, { timeout = 20000 } = {}) {
+  async function pull(c, cache, { timeout = 20000, at = '' } = {}) {
     cache = cache && cache.files ? cache : { files: {} };
-    const hd = await head(c, cache.rev ? cache.etag : '', timeout);
+    const hd = at ? { sha: at } : await head(c, cache.rev ? cache.etag : '', timeout);
     const fromCache = () => ({ same: true, rev: cache.rev, cache, auth: cache.files['vault/auth.json'] && cache.files['vault/auth.json'].rec, ...(cache.files['vault/meta.json'] ? cache.files['vault/meta.json'].rec : {}) });
     if (hd.same || (hd.sha && hd.sha === cache.rev)) { if (hd.etag) cache.etag = hd.etag; return fromCache(); }
     if (hd.empty) throw new Error('The GitHub repository is empty – the administrator has not uploaded the trust data yet.');
@@ -191,5 +191,11 @@ const GHVault = (() => {
       rate: rate ? { limit: rate.limit, remaining: rate.remaining, reset: rate.reset * 1000 } : null };
   }
 
-  return { pull, decode, push, create, check, audit, split, join };
+  /** earlier saves (Git commits on the data branch), newest first */
+  async function versions(c, { timeout = 20000 } = {}) {
+    const r = await req(c, 'GET', `${repo(c)}/commits?sha=${encodeURIComponent(c.b)}&per_page=60`, null, { timeout });
+    return (r.body || []).map(x => ({ id: x.sha, at: x.commit && x.commit.committer ? x.commit.committer.date : '', note: x.commit ? String(x.commit.message || '').split('\n')[0] : '' }));
+  }
+
+  return { pull, decode, push, create, check, audit, split, join, versions };
 })();

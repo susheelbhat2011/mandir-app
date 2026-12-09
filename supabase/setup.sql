@@ -3,6 +3,8 @@
 -- Version 2 (Dec 2026): history keeps the last 30 saves + one copy per day for 30 days, so the free 500 MB plan does not fill up.
 -- Version 3 (Dec 2026): limits (at most 3 vaults, 25 MB per save) and sgsmt_vault_check() for the app's Security check
 --                       (RLS, keys, ownership and limits). Only a device with the vault's token can run the check.
+-- Version 4 (Dec 2026): sgsmt_vault_versions() / sgsmt_vault_version() let the administrator see earlier versions in the app
+--                       (Cloud Sync → Earlier versions) to download one or add back records that are missing. Read-only.
 --
 -- The cloud keeps only ENCRYPTED data. It cannot read donors, receipts or accounts: the key is
 -- unlocked only by the users' passwords on their own devices. The table is closed to direct access;
@@ -121,6 +123,27 @@ begin
   );
 end $$;
 
+-- earlier versions (read-only): the list, and one version. Only a device with the vault's token can read them.
+create or replace function public.sgsmt_vault_versions(p_id text, p_token text)
+  returns jsonb language plpgsql stable security definer set search_path = public, pg_catalog as $$
+declare v sgsmt_vault;
+begin
+  select * into v from sgsmt_vault where id = p_id;
+  if not found or v.write_hash <> sgsmt_hash(p_token) then raise exception 'access denied'; end if;
+  return coalesce((select jsonb_agg(jsonb_build_object('rev', h.rev, 'until', h.saved_at, 'by', h.saved_by, 'bytes', pg_column_size(h.data)) order by h.rev desc)
+    from sgsmt_vault_history h where h.vault_id = p_id), '[]'::jsonb);
+end $$;
+create or replace function public.sgsmt_vault_version(p_id text, p_token text, p_rev bigint)
+  returns jsonb language plpgsql stable security definer set search_path = public, pg_catalog as $$
+declare v sgsmt_vault; h sgsmt_vault_history;
+begin
+  select * into v from sgsmt_vault where id = p_id;
+  if not found or v.write_hash <> sgsmt_hash(p_token) then raise exception 'access denied'; end if;
+  select * into h from sgsmt_vault_history where vault_id = p_id and rev = p_rev order by id desc limit 1;
+  if not found then raise exception 'version not found'; end if;
+  return jsonb_build_object('rev', h.rev, 'until', h.saved_at, 'by', h.saved_by, 'auth', h.auth, 'data', h.data);
+end $$;
+
 revoke all on function public.sgsmt_hash(text) from public, anon, authenticated;
 revoke all on function public.sgsmt_prune(text) from public, anon, authenticated;
 revoke all on function public.sgsmt_vault_create(text, text, jsonb, jsonb, text) from public;
@@ -131,6 +154,10 @@ grant execute on function public.sgsmt_vault_get(text, text, bigint) to anon, au
 grant execute on function public.sgsmt_vault_put(text, text, bigint, jsonb, jsonb, text) to anon, authenticated;
 revoke all on function public.sgsmt_vault_check(text, text) from public;
 grant execute on function public.sgsmt_vault_check(text, text) to anon, authenticated;
+revoke all on function public.sgsmt_vault_versions(text, text) from public;
+revoke all on function public.sgsmt_vault_version(text, text, bigint) from public;
+grant execute on function public.sgsmt_vault_versions(text, text) to anon, authenticated;
+grant execute on function public.sgsmt_vault_version(text, text, bigint) to anon, authenticated;
 
 -- one-time clean-up of history saved by version 1 of this script
 select public.sgsmt_prune(id) from public.sgsmt_vault;

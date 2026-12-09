@@ -429,7 +429,7 @@ const Store = (() => {
     if (!res.ok) {
       const msg = (body && (body.message || body.hint)) || txt || res.statusText;
       if (/access denied/i.test(msg)) throw new Error('The cloud refused this device (wrong or old link code). Ask the administrator for the current link code.');
-      if (/could not find the function.*sgsmt_vault_check|sgsmt_vault_check.*(not find|does not exist)/i.test(msg)) throw new Error('OLD_SCRIPT');
+      if (/could not find the function.*sgsmt_vault_(check|versions?)\b|sgsmt_vault_(check|versions?)\b.*(not find|does not exist)/i.test(msg)) throw new Error('OLD_SCRIPT');
       if (/could not find the function|PGRST202/i.test(msg)) throw new Error('The cloud database is not set up yet – run supabase/setup.sql in the Supabase SQL editor.');
       if (res.status === 401 || /api key/i.test(msg)) throw new Error('The Supabase key is not accepted – copy the "anon" / "publishable" key again.');
       if (/vault limit reached/i.test(msg)) throw new Error('This Supabase project already holds the maximum of 3 trust data stores. Use the existing one (link code), or remove old ones in Supabase → Table Editor → sgsmt_vault.');
@@ -541,6 +541,29 @@ const Store = (() => {
         if (state.db.settings.cloudAllowOffline) return;
         throw new Error('Cannot reach the cloud (' + e.message + ') Receipt and booking numbers are shared by all devices, so they cannot be issued offline. Check the internet and try again, or use the manual receipt book and enter it later.');
       }
+    },
+    /** earlier versions kept by the cloud, newest first: [{ id, at, by, note }] (administrator) */
+    async versions() {
+      if (!cloud) throw new Error('This device is not connected to the cloud.');
+      if (!session || session.role !== 'admin') throw new Error('Only an administrator can see earlier versions.');
+      if (cloud.g) return GHVault.versions(cloud, { timeout: 20000 });
+      const list = await rpc('sgsmt_vault_versions', { p_id: cloud.v, p_token: cloud.t }, 20000);
+      return (list || []).map(x => ({ id: x.rev, at: x.until, by: x.by || '', note: 'in use until this time', bytes: x.bytes }));
+    },
+    /** one earlier version, decrypted with this trust's key (read-only: nothing on the device or in the cloud changes) */
+    async version(id) {
+      if (!session || session.role !== 'admin') throw new Error('Only an administrator can open earlier versions.');
+      let db;
+      try {
+        if (cloud.g) { const g = await GHVault.pull(cloud, await get('gh-cache'), { at: id, timeout: 60000 }); db = await GHVault.decode(g.cache, decryptData); }
+        else { const r = await rpc('sgsmt_vault_version', { p_id: cloud.v, p_token: cloud.t, p_rev: id }, 60000); db = await decryptData(r.data); }
+      } catch (e) { if (/decrypt|operation/i.test(e.name + e.message)) throw new Error('This version cannot be opened with the current key.'); throw e; }
+      migrate(db);
+      return db;
+    },
+    /** an earlier version as a normal encrypted backup file (opens with today's user IDs and passwords) */
+    async versionBlob(db, at) {
+      return new Blob([JSON.stringify({ app: 'sgsmt-mandir', format: 1, version: true, exportedAt: new Date(at || Date.now()).toISOString(), auth, data: await encryptData(db) })], { type: 'application/json' });
     },
     /** upload now (after saving a receipt) – returns the renumbered list */
     async flush() { if (!cloud) return []; clearTimeout(cloudTimer); try { const r = await cloudSync({ force: true, timeout: 15000 }); return r.renumbered || []; } catch (e) { return []; } },

@@ -1044,6 +1044,65 @@ const V = (() => {
     };
   }
 
+  // ================= EARLIER CLOUD VERSIONS =================
+  const LIST_NAMES = { donations: 'Receipts', devotees: 'Devotees / members', transactions: 'Income & expense entries', bookings: 'Bookings', trustees: 'Trustees', approvals: 'Approvals', sendLog: 'Messages sent', blocks: 'Calendar blocks', statements: 'Bank statements' };
+  const NEVER_ADD_BACK = ['users', 'audit'];
+  /** lists whose records have ids: what the old version has that the current data does not */
+  function missingNow(old, cur) {
+    const out = [];
+    for (const [k, v] of Object.entries(old)) {
+      if (NEVER_ADD_BACK.includes(k) || !Array.isArray(v) || !v.length || !v.every(x => x && typeof x === 'object' && x.id)) continue;
+      const have = new Set((Array.isArray(cur[k]) ? cur[k] : []).map(x => x && x.id));
+      const miss = v.filter(x => !have.has(x.id));
+      if (miss.length) out.push({ key: k, name: LIST_NAMES[k] || k, records: miss });
+    }
+    return out;
+  }
+  async function cloudVersions(box) {
+    box.innerHTML = '<p class="muted">Loading the list from the cloud…</p>';
+    let list;
+    try { list = await Store.cloud.versions(); }
+    catch (e) {
+      box.innerHTML = e.message === 'OLD_SCRIPT'
+        ? '<div class="warnbox">The cloud needs the updated setup script (version 4) for this. In Supabase open <b>SQL Editor → New query</b>, paste the new <b>supabase/setup.sql</b> from the app repository and press <b>Run</b>. It keeps all data.</div>'
+        : `<p class="error">${esc(e.message)}</p>`;
+      return;
+    }
+    if (!list.length) { box.innerHTML = '<p class="muted">No earlier versions yet.</p>'; return; }
+    box.innerHTML = `<div class="table-wrap"><table><thead><tr><th>Saved</th><th>By / note</th><th></th></tr></thead><tbody>${list.map((v, i) => `<tr><td class="nowrap">${esc(v.at ? U.fmtDT(new Date(v.at).getTime()) : '')}</td><td class="small">${esc([v.by, v.note].filter(Boolean).join(' · '))}</td><td><button class="btn sm" data-v="${i}">Open</button></td></tr>`).join('')}</tbody></table></div>`;
+    box.querySelectorAll('[data-v]').forEach(b => b.onclick = () => openVersion(list[+b.dataset.v]));
+  }
+  async function openVersion(v) {
+    const when = v.at ? U.fmtDT(new Date(v.at).getTime()) : '';
+    const m = U.modal(`<h3>Version of ${esc(when)}</h3><div id="vv-body"><p class="muted">Downloading and opening…</p></div>`, { wide: true });
+    let old;
+    try { old = await Store.cloud.version(v.id); }
+    catch (e) { $('#vv-body').innerHTML = `<p class="error">${esc(e.message)}</p>`; return; }
+    const miss = missingNow(old, db());
+    const count = (k) => (Array.isArray(old[k]) ? old[k].length : 0);
+    $('#vv-body').innerHTML = `<p class="small">This version has ${Object.keys(LIST_NAMES).filter(k => count(k)).map(k => `${count(k)} ${esc(LIST_NAMES[k].toLowerCase())}`).join(', ') || 'no records'}.</p>
+      <p><button class="btn" id="vv-dl">⬇ Download this version as a backup file</button></p>
+      ${miss.length ? `<h4>Records in this version that are missing now</h4>
+        <p class="small">Tick what to add back. Records are only <b>added</b>: nothing entered since is removed or changed. Check first – a record may be missing because someone deleted it on purpose. User accounts and the audit log are never brought back.</p>
+        <div id="vv-miss">${miss.map((x, i) => `<label class="chk"><input type="checkbox" data-mi="${i}"> <b>${x.records.length}</b> ${esc(x.name)} <span class="small muted">${esc(x.records.slice(0, 5).map(r => r.receiptNo || r.no || r.name || r.payee || r.devotee || r.id).join(', '))}${x.records.length > 5 ? ' …' : ''}</span></label>`).join('')}</div>
+        <div class="row" style="justify-content:flex-end"><button class="btn primary" id="vv-add">Add back ticked records</button></div>`
+      : '<p class="okbox">Nothing from this version is missing now.</p>'}`;
+    $('#vv-dl').onclick = async () => { U.download(`SGSMT-cloud-version-${(v.at || '').slice(0, 16).replace(/[:T]/g, '-')}.sgsmt`, await Store.cloud.versionBlob(old, v.at), 'application/json'); await Store.commit('CLOUD_VERSION_DOWNLOAD', `Version of ${when} downloaded`); toast('Downloaded', 'ok'); };
+    $('#vv-add') && ($('#vv-add').onclick = async () => {
+      const picked = [...document.querySelectorAll('#vv-miss [data-mi]:checked')].map(c => miss[+c.dataset.mi]);
+      if (!picked.length) return toast('Tick what to add back.', 'bad');
+      const what = picked.map(x => `${x.records.length} ${x.name.toLowerCase()}`).join(', ');
+      if (!(await ask('Add back records', `Add back ${esc(what)} from the version of ${esc(when)}? Nothing current is removed or changed.`, { okText: 'Add back' }))) return;
+      let n = 0;
+      for (const x of picked) {
+        const list = (db()[x.key] = Array.isArray(db()[x.key]) ? db()[x.key] : []), have = new Set(list.map(r => r.id));
+        for (const r of x.records) if (!have.has(r.id)) { list.push(r); n++; }
+      }
+      await Store.commit('CLOUD_VERSION_RECOVER', `Added back from the version of ${when}: ${what}`);
+      U.markClean($('#modal-body')); m.close(); toast(`${n} record(s) added back`, 'ok'); App.route && App.route();
+    });
+  }
+
   // ================= BACKUP =================
   function backup(el) {
     const last = db().lastBackupAt;
@@ -1058,6 +1117,9 @@ const V = (() => {
         <p>Restoring <b>replaces all data on this device</b> with the backup (users and passwords too). It never changes other devices or the cloud copy: a device connected to Cloud Sync is <b>disconnected first</b>, so an old backup cannot overwrite everyone's newer entries. What this device had is kept, and can be brought back with <b>Undo last restore</b>.</p>
         <p class="small muted">To set up a new phone or computer, do not restore a backup – use ☁️ Cloud Sync → Show device link code.</p>
         <input type="file" id="bk-file" accept=".sgsmt,.json" style="width:auto"><div id="bk-undo"></div></div>
+      ${Store.cloud.enabled ? `<div class="card" id="bk-versions"><h3>🕘 Earlier versions in the cloud</h3>
+        <p class="small">The cloud keeps earlier versions of the trust's data${Store.cloud.status.kind === 'github' ? ' (every save is kept by GitHub)' : ' (the last 30 saves, and one per day for 30 days)'}. Open one to <b>download it as a backup file</b>, or to <b>add back records that are missing now</b> – this only adds; it never removes or changes anything entered since.</p>
+        <button class="btn" id="bk-vlist">Show earlier versions</button><div id="bk-vout"></div></div>` : ''}
       <div class="card"><h3>Export everything as spreadsheets (not encrypted)</h3><p class="small muted">For your CA / auditor. Keep these files private.</p>
         <button class="btn" id="bk-csv-d">Receipts CSV</button> <button class="btn" id="bk-csv-t">Transactions CSV</button> <button class="btn" id="bk-csv-v">Devotees CSV</button> <button class="btn" id="bk-csv-b">Bookings CSV</button></div>` : ''}`;
     $('#bk-dl').onclick = async () => { const blob = await Store.backupBlob(); U.download(`SGSMT-backup-${today()}-${Date.now().toString().slice(-5)}.sgsmt`, blob, 'application/json'); toast('Backup downloaded', 'ok'); setTimeout(() => backup(el), 300); };
@@ -1083,6 +1145,7 @@ const V = (() => {
         catch (er) { toast(er.message, 'bad'); }
       };
     });
+    $('#bk-vlist') && ($('#bk-vlist').onclick = () => cloudVersions($('#bk-vout')));
     $('#bk-file').onchange = async (e) => {
       const file = e.target.files[0]; if (!file) return;
       const connected = Store.cloud.enabled, pending = Store.cloud.status.pending;
