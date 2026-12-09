@@ -289,7 +289,17 @@ const App = (() => {
       const file = e.target.files[0]; if (!file) return;
       const hasData = mode === 'login';
       if (hasData && !confirm('Restoring will REPLACE all data on this device with the backup. Continue?')) return;
-      try { const at = await Store.restoreBackup(await U.readFileText(file)); alert('Backup from ' + new Date(at).toLocaleString() + ' restored. Sign in with a user ID/password from that backup.'); location.reload(); }
+      try {
+        const text = await U.readFileText(file);
+        let at;
+        try { at = await Store.restoreBackup(text); }
+        catch (er) {
+          if (er.code !== 'CLOUD_CONNECTED') throw er;
+          if (!confirm('This device is connected to the trust’s cloud (Cloud Sync).\n\nTo keep everyone’s data safe, the backup will be restored on THIS device only and this device will be DISCONNECTED from the cloud. Other devices and the cloud copy are not changed. You can undo this later on 💾 Backup → Undo last restore.\n\nTo set up a new device, cancel and use “Connect this device” instead.\n\nRestore and disconnect?')) { e.target.value = ''; return; }
+          at = await Store.restoreBackup(text, { disconnect: true });
+        }
+        alert('Backup from ' + new Date(at).toLocaleString() + ' restored on this device. Sign in with a user ID/password from that backup.'); location.reload();
+      }
       catch (er) { alert(er.message); }
     };
     $('#logout-btn').onclick = () => signOut();

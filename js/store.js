@@ -640,22 +640,44 @@ const Store = (() => {
     await commit('BACKUP', 'Encrypted backup downloaded');
     return new Blob([JSON.stringify({ app: 'sgsmt-mandir', format: 1, exportedAt: new Date().toISOString(), auth: a, data: recd })], { type: 'application/json' });
   }
-  async function restoreBackup(text) {
+  /**
+   * Restore replaces the data on THIS device only. A device connected to Cloud Sync is disconnected first
+   * (opts.disconnect must be set, after the user agreed): otherwise the old backup would either be undone by
+   * the next sync, or be uploaded over everyone's newer data. What the device had is kept for undoRestore().
+   */
+  async function restoreBackup(text, opts = {}) {
     let b; try { b = JSON.parse(text); } catch (e) { throw new Error('This is not a valid backup file.'); }
     if (b.app !== 'sgsmt-mandir' || !b.auth || !b.data || !b.data.ct) throw new Error('This is not a Mandir Trust backup file.');
+    if (cloud && !opts.disconnect) { const e = new Error('This device is connected to the trust’s cloud.'); e.code = 'CLOUD_CONNECTED'; throw e; }
     const cur = await get('data');
     if (cur) await put('data-before-restore', cur);
     const curA = await get('auth'); if (curA) await put('auth-before-restore', curA);
+    if (cur && curA) await put('before-restore', { at: Date.now(), backupAt: b.exportedAt || '', data: cur, auth: curA, cloud: (await get('cloud')) || null, cloudBase: (await get('cloud-base')) || null, ghCache: (await get('gh-cache')) || null });
+    if (cloud) { cloud = null; clearTimeout(cloudTimer); await del('cloud'); await del('cloud-base'); await del('gh-cache'); cloudStatus('off', ''); }
     b.data.rev = Math.max((cur && cur.rev) || 0, b.data.rev || 0) + 1;
     await put('auth', b.auth); await put('data', b.data);
     for (const k of await keys()) if (String(k).startsWith('pin:')) await del(k); // passcodes belong to the old data
     chan && chan.postMessage({ rev: b.data.rev });
     return b.exportedAt;
   }
+  /** the last restore on this device that can be undone: { at, backupAt } or null */
+  async function lastRestore() { const s = await get('before-restore'); return s && s.data ? { at: s.at, backupAt: s.backupAt, cloud: !!s.cloud } : null; }
+  /** put back exactly what this device had before the last restore (its data, users and cloud connection) */
+  async function undoRestore() {
+    const s = await get('before-restore'); if (!s || !s.data || !s.auth) throw new Error('There is no restore to undo on this device.');
+    const cur = await get('data');
+    const data = { ...s.data, rev: Math.max((cur && cur.rev) || 0, s.data.rev || 0) + 1 };
+    await put('auth', s.auth); await put('data', data);
+    for (const [k, v] of [['cloud', s.cloud], ['cloud-base', s.cloudBase], ['gh-cache', s.ghCache]]) { if (v) await put(k, v); else await del(k); }
+    for (const k of await keys()) if (String(k).startsWith('pin:')) await del(k);
+    await del('before-restore');
+    chan && chan.postMessage({ rev: data.rev });
+    return s.at;
+  }
 
   return {
     init, setup, login, logout, commit, addUser, resetPassword, changeOwnPassword, setUserActive, setUserRole,
-    defaultBanks, nextNo, peekNo, maxUsed, clearTestData, backupBlob, restoreBackup, checkPassword, officialResources, setPin, removePin, loginPin, hasPin, checkPin, cloud: cloudApi,
+    defaultBanks, nextNo, peekNo, maxUsed, clearTestData, backupBlob, restoreBackup, lastRestore, undoRestore, checkPassword, officialResources, setPin, removePin, loginPin, hasPin, checkPin, cloud: cloudApi,
     get db() { return state.db; }, get session() { return session; },
   };
 })();

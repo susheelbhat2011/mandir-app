@@ -1049,21 +1049,46 @@ const V = (() => {
     const last = db().lastBackupAt;
     el.innerHTML = `<h2>Backup &amp; Restore</h2>
       <div class="card"><h3>Download encrypted backup</h3>
-        <p>All data is saved <b>only in this browser on this computer</b>. Download a backup at least once a week (daily on busy days) and keep copies on a pen-drive and Google Drive / email.</p>
+        <div id="bk-sync"></div>
+        <p>Download a backup at least once a week (daily on busy days) and keep copies on a pen-drive and Google Drive / email.</p>
         <p>The backup file is <b>encrypted</b> – it can only be opened with a valid user ID and password of this app.</p>
         <p class="muted">Last backup: ${last ? esc(U.fmtDT(last)) : 'never'}</p>
         <button class="btn primary" id="bk-dl">⬇ Download backup</button></div>
       ${can('admin') ? `<div class="card"><h3>Restore from backup / move to another computer</h3>
-        <p>Restoring <b>replaces all data on this device</b> with the backup (users and passwords too). The current data is kept aside once as a safety copy.</p>
-        <input type="file" id="bk-file" accept=".sgsmt,.json" style="width:auto"></div>
+        <p>Restoring <b>replaces all data on this device</b> with the backup (users and passwords too). It never changes other devices or the cloud copy: a device connected to Cloud Sync is <b>disconnected first</b>, so an old backup cannot overwrite everyone's newer entries. What this device had is kept, and can be brought back with <b>Undo last restore</b>.</p>
+        <p class="small muted">To set up a new phone or computer, do not restore a backup – use ☁️ Cloud Sync → Show device link code.</p>
+        <input type="file" id="bk-file" accept=".sgsmt,.json" style="width:auto"><div id="bk-undo"></div></div>
       <div class="card"><h3>Export everything as spreadsheets (not encrypted)</h3><p class="small muted">For your CA / auditor. Keep these files private.</p>
         <button class="btn" id="bk-csv-d">Receipts CSV</button> <button class="btn" id="bk-csv-t">Transactions CSV</button> <button class="btn" id="bk-csv-v">Devotees CSV</button> <button class="btn" id="bk-csv-b">Bookings CSV</button></div>` : ''}`;
     $('#bk-dl').onclick = async () => { const blob = await Store.backupBlob(); U.download(`SGSMT-backup-${today()}-${Date.now().toString().slice(-5)}.sgsmt`, blob, 'application/json'); toast('Backup downloaded', 'ok'); setTimeout(() => backup(el), 300); };
+    // what the backup will contain: with Cloud Sync, everyone's entries up to this device's last sync
+    const syncBox = () => {
+      const box = $('#bk-sync'); if (!box) return;
+      const st = Store.cloud.status;
+      if (!st.enabled) { box.innerHTML = '<p>This device is <b>not connected to Cloud Sync</b>, so the backup contains the data saved on this device only.</p>'; return; }
+      const when = st.at ? U.fmtDT(st.at) : 'not yet';
+      if (st.state === 'ok' && !st.pending) { box.innerHTML = `<p class="okbox">✅ Synced with the trust's cloud at <b>${esc(when)}</b>. The backup contains the entries of <b>all devices</b> up to then.</p>`; return; }
+      box.innerHTML = `<div class="warnbox">⚠ ${st.state === 'syncing' ? 'Syncing with the cloud…' : `Not fully synced (last sync: ${esc(when)}${st.pending ? `; ${st.pending} change(s) on this device waiting to upload` : ''}).`} The backup contains everything on this device, but entries made on <b>other devices</b> since the last sync may be missing. <button class="btn sm" id="bk-syncnow" ${st.state === 'syncing' ? 'disabled' : ''}>Sync now</button></div>`;
+      $('#bk-syncnow') && ($('#bk-syncnow').onclick = async () => { $('#bk-syncnow').disabled = true; await Store.cloud.sync({ force: true, timeout: 20000 }).catch(er => toast(er.message, 'bad')); syncBox(); });
+    };
+    syncBox();
+    if (Store.cloud.enabled) { const off = Store.cloud.onChange(() => { if (!$('#bk-sync')) return off(); syncBox(); }); Store.cloud.sync({ force: true, timeout: 20000 }).catch(() => {}); }
     if (!can('admin')) return;
+    Store.lastRestore().then(r => {
+      const box = $('#bk-undo'); if (!box || !r) return;
+      box.innerHTML = `<p class="small" style="margin-top:12px">Last restore on this device: ${esc(U.fmtDT(r.at))}${r.backupAt ? ` (backup taken ${esc(U.fmtDT(new Date(r.backupAt).getTime()))})` : ''}. <button class="btn sm" id="bk-undo-btn">↩ Undo last restore</button></p>`;
+      $('#bk-undo-btn').onclick = async () => {
+        if (!(await ask('Undo last restore', `Put back the data this device had before the restore of ${esc(U.fmtDT(r.at))}${r.cloud ? ', and reconnect it to the trust\'s cloud (it then syncs with the other devices as before)' : ''}? Anything entered on this device since that restore will be lost. You will be signed out.`, { danger: true, okText: 'Undo restore' }))) return;
+        try { await Store.undoRestore(); alert('The data from before the restore is back on this device. Please sign in again.'); Store.logout(true); location.reload(); }
+        catch (er) { toast(er.message, 'bad'); }
+      };
+    });
     $('#bk-file').onchange = async (e) => {
       const file = e.target.files[0]; if (!file) return;
-      if (!(await ask('Restore backup', `Replace ALL data on this device with <b>${esc(file.name)}</b>? You will be signed out and must sign in with a user ID / password that existed in that backup.`, { danger: true, okText: 'Restore' }))) return;
-      try { const at = await Store.restoreBackup(await U.readFileText(file)); alert('Restored backup taken on ' + new Date(at).toLocaleString() + '. Please sign in again.'); Store.logout(true); location.reload(); }
+      const connected = Store.cloud.enabled, pending = Store.cloud.status.pending;
+      if (!(await ask('Restore backup', `Replace ALL data on this device with <b>${esc(file.name)}</b>? You will be signed out and must sign in with a user ID / password that existed in that backup.`
+        + (connected ? `<br><br>⚠ This device is connected to the trust's cloud. It will be <b>disconnected</b> first, so the backup stays on this device only – the cloud copy and other devices are not changed.${pending ? ` <b>${pending} change(s) on this device are not uploaded yet</b> – they are kept and come back with Undo last restore.` : ''}` : ''), { danger: true, okText: connected ? 'Disconnect and restore' : 'Restore' }))) { e.target.value = ''; return; }
+      try { const at = await Store.restoreBackup(await U.readFileText(file), { disconnect: connected }); alert('Restored backup taken on ' + new Date(at).toLocaleString() + ' on this device. Please sign in again.'); Store.logout(true); location.reload(); }
       catch (er) { toast(er.message, 'bad'); }
     };
     const dl = (n, rows) => U.download(n + '_' + today() + '.csv', U.toCSV(rows));

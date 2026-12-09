@@ -383,7 +383,8 @@ const Help = (() => {
         <li><b>Adding a phone / computer:</b> the administrator opens Cloud Sync → <b>Show device link code</b>. On the new device open the app → <b>Connect this device to the trust's cloud</b> → paste the code → sign in with your own user ID.</li>
         <li>Without internet you can keep working, but new receipt numbers need the internet (so two devices never print the same number).</li>
         <li>The cloud keeps only encrypted data – it can be opened only with your users' passwords.</li>
-        <li><b>Backup:</b> ${go('backup', '💾 Backup')} → download and keep the file on a pen drive / Google Drive every week. A backup can be restored on any device.</li>
+        <li><b>Backup:</b> ${go('backup', '💾 Backup')} → download and keep the file on a pen drive / Google Drive every week. With Cloud Sync it contains the entries of <b>all devices</b> up to this device's last sync – the Backup screen shows when that was (press <b>Sync now</b> if it is not green).</li>
+        <li><b>Restore</b> changes <b>only the device you restore on</b>. If that device is connected to the cloud it is <b>disconnected first</b>, so an old backup can never overwrite everyone's newer entries. <b>↩ Undo last restore</b> on 💾 Backup puts back what the device had (and reconnects it).</li>
       </ul>${cloudLinksHelp()}` },
 
     { id: 'payqr', icon: '📱', title: 'Showing the payment QR to a devotee', roles: STAFF, body: () => `

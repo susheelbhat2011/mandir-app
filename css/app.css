@@ -154,6 +154,7 @@ tr.void td{color:#999;text-decoration:line-through}
 .lookup-status{font-size:12px;margin-top:-6px;margin-bottom:8px;min-height:1em}
 .amount-words{font-style:italic;color:#444;font-size:13px;margin-top:-4px;margin-bottom:10px}
 .warnbox{background:#fff7e6;border:1px solid #ffd48a;padding:10px;border-radius:8px;margin-bottom:10px}
+.okbox{background:#eaf7ec;border:1px solid #b6e0bd;padding:10px;border-radius:8px;margin-bottom:10px}
 
 /* calendar */
 .cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
