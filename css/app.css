@@ -543,3 +543,7 @@ td.in-c{white-space:nowrap}
   .auth-screen::before{background:linear-gradient(90deg,rgba(70,4,16,.93) 0%,rgba(110,8,26,.75) 45%,rgba(40,4,10,.45) 100%)}
   .hero-title{font-size:32px}
 }
+.bk-timebox{margin:0 0 6px}
+.bk-others{width:100%;margin-top:8px;font-size:12.5px;background:#fff;border-radius:8px}
+.bk-others td{padding:6px 8px;border-top:1px solid #f1e4c8}
+.warn-t{color:var(--warn)}

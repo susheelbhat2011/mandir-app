@@ -300,8 +300,8 @@ const Store = (() => {
       { id: yag, kind: 'Venue', name: 'Yagya Shala', rate: 4000, advance: 4000, slots: ['Full Day'], slotRates: {}, color: '#257de0', active: true, addons: [SEV], uses: [], notes: 'Per day. Facilities: available utensils, chairs, flooring. ' + note },
       { id: hall, kind: 'Venue', name: 'Hall', rate: 6000, advance: 6000, slots: ['Full Day'], slotRates: {}, color: '#f47230', active: true, addons: [SEV], uses: [], notes: 'Per day. Facilities: chairs, flooring, serving table. ' + note },
       { id: kit, kind: 'Venue', name: 'Kitchen', rate: 4000, advance: 4000, slots: ['Full Day'], slotRates: {}, color: '#00b894', active: true, addons: [SEV], uses: [], notes: 'Per day. Facilities: available utensils. ' + note },
-      { id: U.uid(), kind: 'Kriya', name: '10th Day Kriya', rate: 4000, advance: 4000, slots: ['Full Day'], slotRates: {}, color: '#6a4ce2', active: true, capacity: 1, uses: [],
-        addons: [SEV, { name: 'Acharya', rate: 300, default: false }, { name: 'Barber (on call – pay directly)', rate: 0, default: false }], notes: 'Includes Ganga Ghat, utensils, asans, chairs. ' + note },
+      { id: U.uid(), kind: 'Kriya', name: '10th Day Kriya', rate: 4000, advance: 4000, slots: ['Morning'], slotRates: {}, color: '#6a4ce2', active: true, capacity: 4, timed: true, duration: 4, uses: [],
+        addons: [SEV, { name: 'Acharya', rate: 300, default: false }, { name: 'Barber (on call – pay directly)', rate: 0, default: false }], notes: 'Morning only, about 3–4 hours; more than one family can book the same morning. Includes Ganga Ghat, utensils, asans, chairs. ' + note },
       { id: U.uid(), kind: 'Kriya', name: '11th Day Kriya', rate: 6000, advance: 6000, slots: ['Full Day'], slotRates: {}, color: '#008a17', active: true, uses: [yag, kit], addons: [SEV], notes: 'Includes Yagya Shala, kitchen, utensils, chairs (books the Yagya Shala and Kitchen for the day). ' + note },
       { id: U.uid(), kind: 'Kriya', name: '12th Day Kriya', rate: 6000, advance: 6000, slots: ['Full Day'], slotRates: {}, color: '#f2a600', active: true, uses: [yag, kit], addons: [SEV], notes: 'Includes Yagya Shala, kitchen, utensils, chairs (books the Yagya Shala and Kitchen for the day). ' + note },
     ];
@@ -319,6 +319,18 @@ const Store = (() => {
     // default heads are added once only – a head the trust removes stays removed
     if (!s.headsInit) { s.headsInit = true; for (const c of ['Paytm / UPI Donations', 'Donation – Bank Transfer', 'Donation – Cheque']) if (!s.incomeCategories.includes(c)) s.incomeCategories.push(c); for (const c of ['Accounting Charges', 'Audit Fee', 'Bhandara']) if (!s.expenseCategories.includes(c)) s.expenseCategories.push(c); }
     if (!s.retiredHeads) s.retiredHeads = { expense: [], income: [] };
+    // 10th Day Kriya: a morning kriya of about 3-4 hours that several families can book on one date, each with an approximate arrival time
+    if (!s.kriya10Morning) {
+      s.kriya10Morning = true;
+      for (const r of db.resources || []) {
+        if (!/10th\s*day\s*kriya/i.test(r.name) || r.slots.length !== 1 || !/full/i.test(r.slots[0])) continue;
+        const old = r.slots[0];
+        r.slots = ['Morning']; if (r.slotRates && r.slotRates[old] != null) { r.slotRates = { Morning: r.slotRates[old] }; }
+        r.capacity = Math.max(Number(r.capacity) || 1, 4); r.timed = true; r.duration = r.duration || 4;
+        if (!/morning only/i.test(r.notes || '')) r.notes = 'Morning only, about 3–4 hours; more than one family can book the same morning. ' + (r.notes || '');
+        for (const b of db.bookings || []) if (b.resourceId === r.id && b.slot === old) b.slot = 'Morning';
+      }
+    }
     // trustee designations: configurable list (Trustees → Designations); any designation already on a trustee is kept in the list
     if (!Array.isArray(s.trusteeDesignations) || !s.trusteeDesignations.length) s.trusteeDesignations = ['Chairman / President', 'Vice-President', 'Secretary', 'Joint Secretary', 'Treasurer', 'Managing Trustee', 'Founder Trustee', 'Trustee', 'Other'];
     if (!Array.isArray(s.retiredDesignations)) s.retiredDesignations = [];

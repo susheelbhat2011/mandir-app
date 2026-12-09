@@ -12,6 +12,24 @@ const Bookings = (() => {
   /** ids a resource occupies: itself + linked venues (e.g. 11th Day Kriya uses the Yagya Shala and Kitchen) */
   const occ = (id) => { const r = res(id); return [id, ...((r && r.uses) || [])]; };
   const overlaps = (a, b) => { const x = occ(a), y = occ(b); return x.some(i => y.includes(i)); };
+  // ---------- arrival times (e.g. 10th Day Kriya: several families on one morning, each about 3-4 hours) ----------
+  const mins = (t) => { const m = /^(\d{1,2}):(\d{2})/.exec(t || ''); return m ? Number(m[1]) * 60 + Number(m[2]) : null; };
+  const hhmm = (n) => String(Math.floor(n / 60)).padStart(2, '0') + ':' + String(n % 60).padStart(2, '0');
+  /** "07:30" -> "7:30 am" */
+  const fmtTime = (t) => { const n = mins(t); if (n === null) return ''; const h = Math.floor(n / 60), mm = n % 60; return `${h % 12 || 12}:${String(mm).padStart(2, '0')} ${h < 12 ? 'am' : 'pm'}`; };
+  const durMin = (r) => Math.round((Number(r && r.duration) || 4) * 60);
+  /** other bookings of the same item, date and slot, earliest first */
+  const sameSlot = (rid, date, slot, excludeId) => db().bookings.filter(b => b.status !== 'cancelled' && b.resourceId === rid && b.date === date && b.slot === slot && b.id !== excludeId)
+    .sort((a, b) => (mins(a.arrival) ?? 9999) - (mins(b.arrival) ?? 9999));
+  /** bookings whose time window overlaps arrival t (with the item's duration) */
+  const clashes = (r, t, others) => { const a = mins(t); if (a === null) return []; const d = durMin(r); return others.filter(o => { const b = mins(o.arrival); return b !== null && a < b + d && b < a + d; }); };
+  /** earliest start from 6:00 am that does not overlap the others, else the end of the last one */
+  function suggestTime(r, others) {
+    const d = durMin(r), taken = others.map(o => mins(o.arrival)).filter(x => x !== null).sort((a, b) => a - b);
+    for (let t = 6 * 60; t <= 13 * 60; t += 30) if (!taken.some(b => t < b + d && b < t + d)) return hhmm(t);
+    return taken.length ? hhmm(Math.min(23 * 60, taken[taken.length - 1] + d)) : '07:00';
+  }
+  const timeTag = (b) => b.arrival ? ` · 🕖 ${fmtTime(b.arrival)}` : '';
 
   // ---------- availability engine ----------
   function blocksOn(resourceId, date, slot) {
@@ -81,7 +99,7 @@ const Bookings = (() => {
       const dayBlocks = db().blocks.filter(b => b.from <= iso && b.to >= iso && (b.resourceId === 'ALL' || list.some(r => r.id === b.resourceId)));
       chips += dayBlocks.slice(0, 2).map(b => `<span class="chip blocked" title="${esc(b.reason)}">⛔ ${esc(b.resourceId === 'ALL' ? 'All' : (res(b.resourceId) || {}).name)}: ${esc(b.reason)}</span>`).join('');
       const bks = db().bookings.filter(b => b.date === iso && b.status !== 'cancelled' && list.some(r => r.id === b.resourceId));
-      chips += bks.slice(0, 3).map(b => { const r = res(b.resourceId); const f = V.bookingFinance(b); return `<span class="chip ${f.pending > 0 ? 'due' : ''}" style="border-left-color:${r.color}" title="${esc(r.name)} · ${esc(b.slot)} · ${esc(b.name)} · pending ${inr(f.pending)}">${esc(r.name.split(' ')[0])} · ${esc(b.slot.split(' ')[0])} · ${esc(b.name.split(' ')[0])}</span>`; }).join('');
+      chips += bks.slice(0, 3).map(b => { const r = res(b.resourceId); const f = V.bookingFinance(b); return `<span class="chip ${f.pending > 0 ? 'due' : ''}" style="border-left-color:${r.color}" title="${esc(r.name)} · ${esc(b.slot)} · ${esc(b.name)} · pending ${inr(f.pending)}">${esc(r.name.split(' ')[0])} · ${esc(b.arrival ? fmtTime(b.arrival) : b.slot.split(' ')[0])} · ${esc(b.name.split(' ')[0])}</span>`; }).join('');
       if (bks.length + dayBlocks.length > 5) chips += `<span class="small muted">+${bks.length + dayBlocks.length - 5} more</span>`;
       html += `<div class="day ${d.getMonth() !== m - 1 ? 'other' : ''} ${iso === td ? 'today' : ''} ${iso < td ? 'past' : ''}" data-date="${iso}">
         <div class="dnum"><span>${d.getDate()}</span>${iso >= td && total ? `<span class="avail" style="color:${free ? 'var(--ok)' : 'var(--bad)'}">${free ? free + ' free' : 'Full'}</span>` : ''}</div>${chips}</div>`;
@@ -105,9 +123,10 @@ const Bookings = (() => {
     for (const r of list) {
       html += `<h3 style="margin-top:14px"><i style="display:inline-block;width:12px;height:12px;background:${r.color};border-radius:3px"></i> ${esc(r.name)} <span class="small muted">${esc(r.kind)} · advance ${inr(r.advance)}</span></h3>`;
       for (const s of slotStatus(r, date)) {
-        const own = s.bookings.filter(b => b.slot === s.slot || b.resourceId !== r.id);
-        html += `<div class="slot-row ${s.free ? 'free' : s.blocked ? 'blocked' : 'booked'}"><div><b>${esc(s.slot)}</b> · Rate ${inr(rateFor(r, s.slot))}
-          ${own.map(b => { const f = V.bookingFinance(b), st = bookingState(b); return `<div class="small">📌 ${esc(b.bookingNo)} – ${esc(b.name)} (${esc(b.mobile)}) · Total ${inr(f.total)} · Paid ${inr(f.paid)} · <b>Pending ${inr(f.pending)}</b> <span class="badge ${st.cls}">${esc(st.label)}</span>
+        const own = s.bookings.filter(b => b.slot === s.slot || b.resourceId !== r.id).sort((a, b) => (mins(a.arrival) ?? 9999) - (mins(b.arrival) ?? 9999));
+        const cap = Number(r.capacity) || 1, mine = own.filter(b => b.resourceId === r.id).length;
+        html += `<div class="slot-row ${s.free ? 'free' : s.blocked ? 'blocked' : 'booked'}"><div><b>${esc(s.slot)}</b> · Rate ${inr(rateFor(r, s.slot))}${cap > 1 ? ` · <span class="small">${mine} of ${cap} booked${r.timed ? ` · about ${esc(String(r.duration || 4))} h each` : ''}</span>` : ''}
+          ${own.map(b => { const f = V.bookingFinance(b), st = bookingState(b); return `<div class="small">📌 ${b.arrival ? `<b>🕖 ${esc(fmtTime(b.arrival))}</b> – ` : r.timed && b.resourceId === r.id ? '<b class="warn-t">🕖 time not set</b> – ' : ''}${esc(b.bookingNo)} – ${esc(b.name)} (${esc(b.mobile)}) · Total ${inr(f.total)} · Paid ${inr(f.paid)} · <b>Pending ${inr(f.pending)}</b> <span class="badge ${st.cls}">${esc(st.label)}</span>
             ${f.pending > 0 && can('donate') ? `<a class="btn sm" href="#/donate?booking=${b.id}">Collect</a>` : ''}</div>`; }).join('')}
           ${!s.free && !own.length ? `<div class="small muted">${esc(s.reason)}</div>` : ''}</div>
           <div>${s.free ? (past ? '<span class="badge">Past date</span>' : can('book') ? `<button class="btn sm primary" data-book="${r.id}|${esc(s.slot)}">Book</button>` : '<span class="badge ok">Available</span>') : ''}</div></div>`;
@@ -138,6 +157,7 @@ const Bookings = (() => {
       <label>Date *<input type="date" name="date" id="bk-date" min="${today()}" value="${esc(b.date || pre.date || today())}"></label>
       <label>Slot *<select name="slot" id="bk-slot"></select></label></div>
       <div id="bk-avail" class="small" style="margin:-4px 0 10px"></div>
+      <div id="bk-timebox" class="hidden bk-timebox"></div>
       <div class="grid g3"><label>Mobile *<input name="mobile" id="bk-mobile" inputmode="numeric" maxlength="14" value="${esc(b.mobile || '')}" ${existing ? 'readonly' : ''}></label>
       <label>Name *<input name="name" value="${esc(b.name || '')}"></label><label>Email<input name="email" type="email" value="${esc(b.email || '')}"></label></div>
       <div id="bk-lookup" class="lookup-status"></div>
@@ -171,6 +191,31 @@ const Bookings = (() => {
       $('#bk-total').value = inr(tot);
       const c = conflict(f.resourceId.value, f.date.value, f.slot.value, b.id);
       $('#bk-avail').innerHTML = c ? `<span class="badge bad">Not available</span> ${esc(c)}` : '<span class="badge ok">Available</span>';
+      timeBox();
+    };
+    /** items with arrival times: show who else comes that morning and ask for the approximate time */
+    let tbKey = '';
+    const timeBox = () => {
+      const r = res(f.resourceId.value), box = $('#bk-timebox');
+      if (!r || !r.timed) { box.classList.add('hidden'); box.innerHTML = ''; tbKey = ''; return; }
+      const key = [r.id, f.date.value, f.slot.value].join('|'); if (key === tbKey) return checkTime(); tbKey = key;
+      const others = sameSlot(r.id, f.date.value, f.slot.value, b.id);
+      const keep = f.arrival ? f.arrival.value : (b.arrival || '');
+      box.classList.remove('hidden');
+      box.innerHTML = `${others.length ? `<div class="warnbox" style="margin:0 0 8px">🕖 <b>${others.length} other ${esc(r.name)} booking${others.length === 1 ? '' : 's'}</b> on ${esc(fmtDate(f.date.value))} (${esc(f.slot.value)}). Each takes about ${esc(String(r.duration || 4))} hours – please agree an approximate arrival time with the devotee so the families do not overlap.
+          <table class="bk-others"><tbody>${others.map(o => `<tr><td>${esc(o.bookingNo)} – ${esc(o.name)} <span class="muted">(${esc(o.mobile)})</span></td>
+            <td>${o.arrival ? `<b>${esc(fmtTime(o.arrival))}</b> – ${esc(fmtTime(hhmm(mins(o.arrival) + durMin(r))))}` : `<label style="margin:0;font-weight:400">Time not set – their approximate time<input type="time" data-other-time="${o.id}" step="900" style="width:auto;margin-left:6px"></label>`}</td></tr>`).join('')}</tbody></table></div>` : ''}
+        <div class="grid g3"><label>Approximate arrival time${others.length ? ' *' : ''}<input type="time" name="arrival" step="900" value="${esc(keep || (others.length ? suggestTime(r, others) : ''))}"></label>
+          <div class="small muted" style="align-self:center" id="bk-time-msg"></div></div>`;
+      box.oninput = checkTime; checkTime();
+    };
+    const checkTime = () => {
+      const r = res(f.resourceId.value), msg = $('#bk-time-msg'); if (!r || !r.timed || !msg) return;
+      const others = sameSlot(r.id, f.date.value, f.slot.value, b.id).map(o => { const i = f.querySelector(`[data-other-time="${o.id}"]`); return i && i.value ? { ...o, arrival: i.value } : o; });
+      const t = f.arrival.value, cl = clashes(r, t, others);
+      msg.innerHTML = !t ? (others.length ? '<span class="error">Enter the approximate time.</span>' : 'Optional – helps the office plan the morning.')
+        : cl.length ? `<span class="badge bad">Overlaps</span> ${cl.map(o => esc(o.name) + ' at ' + esc(fmtTime(o.arrival))).join(', ')} · free from <b>${esc(fmtTime(suggestTime(r, others)))}</b>`
+        : `<span class="badge ok">OK</span> ${esc(fmtTime(t))} – ${esc(fmtTime(hhmm(mins(t) + durMin(r))))}`;
     };
     fillSlots(b.slot || pre.slot); fillAddons(true); price(!existing);
     f.resourceId.onchange = () => { fillSlots(); fillAddons(false); price(true); };
@@ -191,14 +236,32 @@ const Bookings = (() => {
       if (!U.isEmail(x.email)) return toast('Invalid email.', 'bad');
       if (!x.date || (x.date < today() && (!existing || x.date !== b.date))) return toast('Choose today or a future date.', 'bad');
       const c = conflict(x.resourceId, x.date, x.slot, b.id); if (c) return toast('Not available: ' + c, 'bad');
+      const rr = res(x.resourceId), otherTimes = {};
+      if (rr.timed) {
+        const others = sameSlot(rr.id, x.date, x.slot, b.id);
+        f.querySelectorAll('[data-other-time]').forEach(i => { if (i.value) otherTimes[i.dataset.otherTime] = i.value; });
+        if (others.length && !x.arrival) return toast(`Another ${rr.name} is booked that ${x.slot.toLowerCase()} – enter the approximate arrival time.`, 'bad');
+        const known = others.map(o => otherTimes[o.id] ? { ...o, arrival: otherTimes[o.id] } : o);
+        const cl = clashes(rr, x.arrival, known);
+        // overlapping times: warn inside the form; saving again with the same time keeps it
+        const okKey = x.arrival + '|' + cl.map(o => o.id + o.arrival).join(',');
+        if (cl.length && f.dataset.overlapOk !== okKey) {
+          f.dataset.overlapOk = okKey;
+          $('#bk-time-msg').innerHTML = `<span class="badge bad">Overlaps</span> ${cl.map(o => `<b>${esc(o.name)}</b> at ${esc(fmtTime(o.arrival))}`).join(', ')} – each takes about ${esc(String(rr.duration || 4))} h. Next free time: <b>${esc(fmtTime(suggestTime(rr, known)))}</b>. <b>Click Save again to keep ${esc(fmtTime(x.arrival))}.</b>`;
+          f.arrival.focus(); return toast('The arrival time overlaps another Kriya – change it, or click Save again to keep it.', 'bad');
+        }
+      } else x.arrival = '';
       const rate = round2(x.rate), discount = round2(x.discount), advance = round2(x.advance), addons = addonsSel(), gross = rate + sum(addons, a => a.rate);
       if (rate < 0 || discount < 0 || discount > gross) return toast('Discount cannot exceed the total.', 'bad');
       if (advance > gross - discount) return toast('Advance cannot exceed the total.', 'bad');
       x.name = U.titleCase(x.name);
       const { devotee } = V.upsertDevotee({ mobile: x.mobile, name: x.name, email: x.email, address: x.address });
+      // times given for other bookings that had none: a small, direct update (recorded in the audit log)
+      const timed = Object.entries(otherTimes).map(([id, t]) => { const o = db().bookings.find(z => z.id === id); if (o && !o.arrival) { o.arrival = t; o.updatedAt = Date.now(); o.updatedBy = Store.session.username; return o; } return null; }).filter(Boolean);
+      if (timed.length) await Store.commit('BOOKING_TIME', timed.map(o => `${o.bookingNo} ${o.arrival}`).join(', '));
       let bk = existing;
       if (existing) {
-        const nv = { resourceId: x.resourceId, date: x.date, slot: x.slot, name: x.name, email: x.email, address: x.address, occasion: x.occasion, guests: x.guests, notes: x.notes, rate, discount, advance, addons };
+        const nv = { resourceId: x.resourceId, date: x.date, slot: x.slot, arrival: x.arrival || '', name: x.name, email: x.email, address: x.address, occasion: x.occasion, guests: x.guests, notes: x.notes, rate, discount, advance, addons };
         const p = {}; for (const k of Object.keys(nv)) if (JSON.stringify(b[k] ?? '') !== JSON.stringify(nv[k] ?? '')) p[k] = nv[k];
         if (!Object.keys(p).length) { U.closeModal(); if (submitter === 'pay') location.hash = '#/donate?booking=' + b.id; else toast('Nothing was changed', 'ok'); return; }
         Object.assign(p, { updatedAt: Date.now(), updatedBy: Store.session.username });
@@ -207,10 +270,10 @@ const Bookings = (() => {
         if (!r) return;
         if (r === 'requested') { U.closeModal(); done(); if (submitter === 'pay') location.hash = '#/donate?booking=' + b.id; return; }
       } else {
-        bk = { id: U.uid(), bookingNo: Store.nextNo('B', x.date), resourceId: x.resourceId, date: x.date, slot: x.slot, devoteeId: devotee.id, mobile: x.mobile, name: x.name, email: x.email, address: x.address,
+        bk = { id: U.uid(), bookingNo: Store.nextNo('B', x.date), resourceId: x.resourceId, date: x.date, slot: x.slot, arrival: x.arrival || '', devoteeId: devotee.id, mobile: x.mobile, name: x.name, email: x.email, address: x.address,
           occasion: x.occasion, guests: x.guests, notes: x.notes, rate, addons, discount, advance, status: 'booked', createdBy: Store.session.username, createdAt: Date.now() };
         db().bookings.push(bk);
-        await Store.commit('BOOKING_ADD', `${bk.bookingNo} ${res(bk.resourceId).name} ${bk.date} ${bk.slot} ${bk.name} total ${gross - discount}`);
+        await Store.commit('BOOKING_ADD', `${bk.bookingNo} ${res(bk.resourceId).name} ${bk.date} ${bk.slot}${bk.arrival ? ' ' + bk.arrival : ''} ${bk.name} total ${gross - discount}`);
       }
       if (!existing && Store.cloud.enabled) { const ren = await Store.cloud.flush(); bk = db().bookings.find(z => z.id === bk.id) || bk; if (ren.length) App.afterSync({ renumbered: ren }); }
       U.closeModal(); toast('Booking saved: ' + bk.bookingNo, 'ok'); done();
@@ -258,9 +321,9 @@ const Bookings = (() => {
       rows = db().bookings.filter(b => (w === 'all' || (w === 'upcoming' ? b.date >= td : b.date < td)) && (!r || b.resourceId === r)
         && (!q || [b.bookingNo, b.name, b.mobile].some(v => String(v).toLowerCase().includes(q))));
       if (st === 'cancelled') rows = rows.filter(b => b.status === 'cancelled'); else if (st) rows = rows.filter(b => b.status !== 'cancelled' && (st === 'due' ? V.bookingFinance(b).pending > 0 : V.bookingFinance(b).paid < (Number(b.advance) || 0)));
-      rows.sort((a, b) => w === 'past' ? b.date.localeCompare(a.date) : a.date.localeCompare(b.date));
+      rows.sort((a, b) => (w === 'past' ? b.date.localeCompare(a.date) : a.date.localeCompare(b.date)) || (mins(a.arrival) ?? 9999) - (mins(b.arrival) ?? 9999));
       $('#bl-body').innerHTML = rows.map(b => { const rr = res(b.resourceId) || {}, f = V.bookingFinance(b), s = bookingState(b); return `<tr class="${b.status === 'cancelled' ? 'void' : ''}">
-        <td class="nowrap">${esc(b.bookingNo)}</td><td class="nowrap">${esc(fmtDate(b.date))}<br><span class="small muted">${esc(b.slot)}</span></td><td>${esc(rr.name)}${b.occasion ? '<br><span class="small muted">' + esc(b.occasion) + '</span>' : ''}</td>
+        <td class="nowrap">${esc(b.bookingNo)}</td><td class="nowrap">${esc(fmtDate(b.date))}<br><span class="small muted">${esc(b.slot)}${b.arrival ? ' · 🕖 ' + esc(fmtTime(b.arrival)) : ''}</span></td><td>${esc(rr.name)}${b.occasion ? '<br><span class="small muted">' + esc(b.occasion) + '</span>' : ''}</td>
         <td>${esc(b.name)}<br><span class="small muted">${esc(b.mobile)}</span></td><td class="num">${inr(f.total)}</td><td class="num">${inr(f.paid)}</td><td class="num">${f.pending ? '<b>' + inr(f.pending) + '</b>' : '–'}</td>
         <td><span class="badge ${s.cls}">${esc(s.label)}</span>${Approvals.badge('bookings', b.id)}</td>
         <td class="nowrap">${b.status !== 'cancelled' ? `${f.pending > 0 && can('donate') ? `<a class="btn sm primary" href="#/donate?booking=${b.id}">Collect</a>` : ''}
@@ -288,8 +351,8 @@ const Bookings = (() => {
         render();
       }
     };
-    $('#bl-csv').onclick = () => U.download(`bookings_${today()}.csv`, U.toCSV([['Booking No', 'Date', 'Slot', 'Venue/Puja', 'Name', 'Mobile', 'Email', 'Occasion', 'Rate', 'Discount', 'Total', 'Advance Required', 'Paid', 'Pending', 'Status'],
-      ...rows.map(b => { const f = V.bookingFinance(b); return [b.bookingNo, fmtDate(b.date), b.slot, (res(b.resourceId) || {}).name, b.name, b.mobile, b.email, b.occasion, b.rate, b.discount, f.total, b.advance, f.paid, f.pending, bookingState(b).label]; })]));
+    $('#bl-csv').onclick = () => U.download(`bookings_${today()}.csv`, U.toCSV([['Booking No', 'Date', 'Slot', 'Arrival (approx.)', 'Venue/Puja', 'Name', 'Mobile', 'Email', 'Occasion', 'Rate', 'Discount', 'Total', 'Advance Required', 'Paid', 'Pending', 'Status'],
+      ...rows.map(b => { const f = V.bookingFinance(b); return [b.bookingNo, fmtDate(b.date), b.slot, fmtTime(b.arrival), (res(b.resourceId) || {}).name, b.name, b.mobile, b.email, b.occasion, b.rate, b.discount, f.total, b.advance, f.paid, f.pending, bookingState(b).label]; })]));
   }
 
   // ---------- resources (settings) ----------
@@ -313,11 +376,13 @@ const Bookings = (() => {
       <label>Additional charges <span class="muted">(one per line: “Name | rate”, add “*” to tick it by default, e.g. “Sevadar | 700 *”)</span>
         <textarea name="addons" rows="3">${esc((r.addons || []).map(a => a.name + ' | ' + (a.rate || 0) + (a.default ? ' *' : '')).join('\n'))}</textarea></label>
       ${db().resources.some(o => o.id !== r.id && o.kind === 'Venue') ? `<div class="small"><b>Also occupies these venues</b> <span class="muted">(a booking of this item blocks them for the same day)</span>:<br>${db().resources.filter(o => o.id !== r.id && o.kind === 'Venue').map(o => `<label style="display:inline;font-weight:400;margin-right:14px"><input type="checkbox" data-uses="${o.id}" style="width:auto" ${(r.uses || []).includes(o.id) ? 'checked' : ''}> ${esc(o.name)}</label>`).join('')}</div>` : ''}
+      <div class="grid g2"><label style="font-weight:400;align-self:end"><input type="checkbox" name="timed" style="width:auto" ${r.timed ? 'checked' : ''}> <b>Ask for the approximate arrival time</b><br><span class="small muted">For items several families book on the same day (e.g. 10th Day Kriya). Set “Bookings allowed per slot” above to how many can come.</span></label>
+      <label>Time each booking takes (hours)<input name="duration" type="number" min="0.5" max="12" step="0.5" value="${esc(r.duration || 4)}"></label></div>
       <label>Notes / terms<input name="notes" value="${esc(r.notes || '')}"></label>
       <label style="font-weight:400"><input type="checkbox" name="active" style="width:auto" ${r.active ? 'checked' : ''}> Active (available for booking)</label>
       <div class="row" style="justify-content:flex-end"><button class="btn primary">Save</button></div></form>`);
     $('#rs-form').onsubmit = async (e) => {
-      e.preventDefault(); const x = formData(e.target); x.active = !!e.target.active.checked;
+      e.preventDefault(); const x = formData(e.target); x.active = !!e.target.active.checked; x.timed = !!e.target.timed.checked;
       if (!x.name) return toast('Name is required.', 'bad');
       const slots = [], slotRates = {};
       for (const line of x.slots.split('\n').map(s => s.trim()).filter(Boolean)) { const [n, rt] = line.split('|').map(s => s.trim()); if (slots.includes(n)) continue; slots.push(n); if (rt !== undefined && rt !== '' && !isNaN(Number(rt))) slotRates[n] = Number(rt); }
@@ -330,11 +395,11 @@ const Bookings = (() => {
       }
       const addons = []; for (const line of (x.addons || '').split('\n').map(s => s.trim()).filter(Boolean)) { const def = /\*\s*$/.test(line); const [n, rt] = line.replace(/\*\s*$/, '').split('|').map(s => s.trim()); if (n) addons.push({ name: n, rate: round2(Number(rt) || 0), default: def }); }
       const uses = [...e.target.querySelectorAll('[data-uses]')].filter(c => c.checked).map(c => c.dataset.uses);
-      Object.assign(r, { addons, uses, name: x.name, kind: x.kind, rate: round2(x.rate), advance: round2(x.advance), capacity: Math.max(1, Number(x.capacity) || 1), color: x.color, slots, slotRates, notes: x.notes, active: x.active });
+      Object.assign(r, { addons, uses, name: x.name, kind: x.kind, rate: round2(x.rate), advance: round2(x.advance), capacity: Math.max(1, Number(x.capacity) || 1), color: x.color, slots, slotRates, notes: x.notes, active: x.active, timed: x.timed, duration: Math.min(12, Math.max(0.5, Number(x.duration) || 4)) });
       if (isNew) { r.id = U.uid(); db().resources.push(r); }
       await Store.commit(isNew ? 'RESOURCE_ADD' : 'RESOURCE_EDIT', `${r.name} rate ${r.rate} adv ${r.advance}`); m.close(); toast('Saved', 'ok'); done();
     };
   }
 
-  return { calendar, list, resourceList, editResource, conflict };
+  return { calendar, list, resourceList, editResource, conflict, fmtTime };
 })();

@@ -202,7 +202,7 @@ const V = (() => {
         <section class="card"><div class="card-head"><h3>📅 Upcoming bookings</h3><div class="spacer"></div><a href="#/bookings">All bookings →</a></div>
           <ul class="dl">${upcoming.sort((a, b) => a.date.localeCompare(b.date)).slice(0, 7).map(b => { const r = db().resources.find(x => x.id === b.resourceId) || {}; const f = bookingFinance(b); const dt = new Date(b.date + 'T00:00:00');
             return `<li><span class="dl-date"><b>${dt.getDate()}</b>${esc(U.MONTHS[dt.getMonth()])}</span>
-            <div class="dl-main"><b>${esc(r.name || 'Booking')}</b><span>${esc(b.slot || '')}${b.slot ? ' · ' : ''}${esc(b.name)} · ${esc(b.mobile)}</span></div>
+            <div class="dl-main"><b>${esc(r.name || 'Booking')}</b><span>${esc(b.slot || '')}${b.arrival ? ' ' + esc(Bookings.fmtTime(b.arrival)) : ''}${b.slot ? ' · ' : ''}${esc(b.name)} · ${esc(b.mobile)}</span></div>
             <div class="dl-amt">${f.pending ? `<span class="badge bad">${inr(f.pending)} due</span>` : '<span class="badge ok">Paid</span>'}</div></li>`; }).join('') || '<li class="dl-empty">No bookings in the next 30 days. <a href="#/calendar">Open the calendar →</a></li>'}</ul></section>
       </div>
       ${CloudView.dashboardCard()}</div>`;
@@ -234,7 +234,7 @@ const V = (() => {
     const stmtLink = params.stmt && params.line ? { stmt: params.stmt, line: params.line } : null;
     const res = booking && db().resources.find(r => r.id === booking.resourceId);
     // remarks start with the "on account of" choice (plus the booking details); the user adds any other remark after it
-    const autoRemark = (p) => p + (booking ? ` – ${res ? res.name + ', ' : ''}${fmtDate(booking.date)}${booking.slot ? ' (' + booking.slot + ')' : ''}, Booking ${booking.bookingNo}` : '');
+    const autoRemark = (p) => p + (booking ? ` – ${res ? res.name + ', ' : ''}${fmtDate(booking.date)}${booking.slot ? ' (' + booking.slot + (booking.arrival ? ', about ' + Bookings.fmtTime(booking.arrival) : '') + ')' : ''}, Booking ${booking.bookingNo}` : '');
     const remark0 = autoRemark(pre.purpose || s.donationPurposes[0]);
     el.innerHTML = `<h2>${booking ? 'Booking Payment' : 'New Donation'}</h2>
       ${stmtLink ? '<div class="warnbox">Creating a receipt for an unmatched bank / Paytm entry – it will be linked automatically when saved.</div>' : ''}${booking ? `<div class="warnbox">Payment for booking <b>${esc(booking.bookingNo)}</b> – ${esc(res && res.name)} on ${esc(fmtDate(booking.date))} (${esc(booking.slot)}). Balance due: <b>${inr(bookingFinance(booking).pending)}</b></div>` : ''}

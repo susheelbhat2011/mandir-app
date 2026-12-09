@@ -312,6 +312,7 @@ const Help = (() => {
         <li>Click a free slot (or <b>+ New booking</b>), choose venue / puja, date and slot, enter the devotee's mobile and details. The rate fills in from Settings; add-ons and discount can be added.</li>
         <li>Take the advance / payment: it is issued as a normal donation receipt linked to the booking (cheque fields and bank list work the same way).</li>
         <li>${go('bookings', '📋 Bookings')} lists all bookings with the amount paid and still due. Changing or cancelling a booking goes for approval when there are two administrators.</li></ol>
+      <p><b>10th Day Kriya – more than one family on the same morning.</b> The 10th Day Kriya is a morning kriya of about 3–4 hours, so up to 4 families can book the same date (change the number in Settings → Venues &amp; pujas). Each booking has an <b>approximate arrival time</b>. When a date already has a Kriya, the booking form lists the other families and their times, asks for this family's time, suggests the next free time and warns if the times overlap. If an earlier booking has no time yet, you can fill it in on the same form. Times show on the calendar, the day view and the Bookings list.</p>
       <p class="help-tip">💡 Booking dues are on the dashboard and in Reports → <i>Booking dues</i>.</p>` },
 
     { id: 'expenses', icon: '💸', title: 'Paying an expense – payment vouchers', roles: STAFF, body: `
