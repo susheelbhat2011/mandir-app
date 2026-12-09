@@ -294,7 +294,7 @@ const Store = (() => {
 
   /** Official rate list of the trust (RATE_LIST_GSMT): "minimum applicable charges for using Mandir premises". */
   function officialResources() {
-    const SEV = { name: 'Sevadar', rate: 700, default: true };
+    const SEV = { name: 'Sevadar (on call – pay directly)', rate: 0, default: true };
     const yag = U.uid(), hall = U.uid(), kit = U.uid();
     const note = 'Booking is confirmed only after the payment is received.';
     return [
@@ -334,6 +334,12 @@ const Store = (() => {
     }
     // booking receipts list what the charge includes: taken once from the item's notes ("Includes …" / "Facilities: …"); editable in Bookings → Venues & pujas
     for (const r of db.resources || []) if (r.includes === undefined) { const m = String(r.notes || '').match(/(?:includes|facilities:)\s*([^.(]+)/i); r.includes = m ? m[1].trim().replace(/[,;]\s*$/, '') : ''; }
+    // the Sevadar is paid by the family directly (like the barber): once, every venue / puja's Sevadar charge becomes "pay directly".
+    // Bookings already made keep the amount they were given.
+    if (!s.sevadarDirect) {
+      s.sevadarDirect = true;
+      for (const r of db.resources || []) for (const a of r.addons || []) if (/^\s*seva\s*dar/i.test(a.name) && !/pay directly|paid directly/i.test(a.name)) { a.name = 'Sevadar (on call – pay directly)'; a.rate = 0; }
+    }
     // second pass: the 10th Day Kriya must never keep a "Full Day" slot (catches records the first pass skipped,
     // e.g. with more than one slot, or brought back by an older device through cloud sync)
     for (const r of db.resources || []) {

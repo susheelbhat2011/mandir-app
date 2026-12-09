@@ -880,7 +880,7 @@ const V = (() => {
     Bookings.resourceList($('#rs-list'));
     $('#rs-add').onclick = () => Bookings.editResource(null, () => settings(el));
     $('#rs-official') && ($('#rs-official').onclick = async () => {
-      if (!(await ask('Official rate list', 'Replace all venues / pujas with the trust\'s rate list (Yagya Shala ₹4,000, Hall ₹6,000, Kitchen ₹4,000, 10th Day Kriya ₹4,000, 11th & 12th Day Kriya ₹6,000, Sevadar ₹700/day, Acharya ₹300)?', { okText: 'Replace' }))) return;
+      if (!(await ask('Official rate list', 'Replace all venues / pujas with the trust\'s rate list (Yagya Shala ₹4,000, Hall ₹6,000, Kitchen ₹4,000, 10th Day Kriya ₹4,000, 11th & 12th Day Kriya ₹6,000, Acharya ₹300, Sevadar and Barber paid directly)?', { okText: 'Replace' }))) return;
       db().resources = Store.officialResources(); await Store.commit('RESOURCES_OFFICIAL', 'Loaded official rate list'); toast('Rate list loaded', 'ok'); settings(el);
     });
     $$('[data-img]').forEach(inp => inp.onchange = async () => {

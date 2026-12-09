@@ -227,7 +227,7 @@ const Bookings = (() => {
     const fillAddons = (useSaved) => {
       const r = res(f.resourceId.value), list = r.addons || [];
       const chosen = (n) => useSaved && existing ? (b.addons || []).some(a => a.name === n) : list.find(a => a.name === n).default;
-      $('#bk-addons').innerHTML = list.length ? `<div class="small" style="margin-bottom:8px"><b>Additional charges:</b> ${list.map((a, i) => `<label style="display:inline;font-weight:400;margin-right:14px"><input type="checkbox" data-addon="${i}" style="width:auto" ${chosen(a.name) ? 'checked' : ''}> ${esc(a.name)} (${a.rate ? inr(a.rate) : 'paid directly'})</label>`).join('')}</div>` : '';
+      $('#bk-addons').innerHTML = list.length ? `<div class="small" style="margin-bottom:8px"><b>Additional charges:</b> ${list.map((a, i) => `<label style="display:inline;font-weight:400;margin-right:14px"><input type="checkbox" data-addon="${i}" style="width:auto" ${chosen(a.name) ? 'checked' : ''}> ${esc(a.name)}${a.rate ? ' (' + inr(a.rate) + ')' : /pay directly|paid directly/i.test(a.name) ? '' : ' (paid directly)'}</label>`).join('')}</div>` : '';
       $('#bk-rnote').textContent = r.notes || '';
       $('#bk-addons').onchange = () => price(false, true);
     };
@@ -430,7 +430,7 @@ const Bookings = (() => {
       <label>Colour<select name="color">${COLORS.map((c, i) => `<option value="${c}" ${c === r.color ? 'selected' : ''} style="background:${c}">Colour ${i + 1}</option>`).join('')}</select></label></div>
       <label>Slots * <span class="muted">(one per line; optional special rate after “|”, e.g. “Evening | 6000”. A slot containing “Full” blocks all other slots that day.)</span>
         <textarea name="slots" rows="4">${esc(r.slots.map(s => s + (r.slotRates && r.slotRates[s] != null ? ' | ' + r.slotRates[s] : '')).join('\n'))}</textarea></label>
-      <label>Additional charges <span class="muted">(one per line: “Name | rate”, add “*” to tick it by default, e.g. “Sevadar | 700 *”)</span>
+      <label>Additional charges <span class="muted">(one per line: “Name | rate”, add “*” to tick it by default, e.g. “Acharya | 300”; rate 0 = paid directly)</span>
         <textarea name="addons" rows="3">${esc((r.addons || []).map(a => a.name + ' | ' + (a.rate || 0) + (a.default ? ' *' : '')).join('\n'))}</textarea></label>
       ${db().resources.some(o => o.id !== r.id && o.kind === 'Venue') ? `<div class="small"><b>Also occupies these venues</b> <span class="muted">(a booking of this item blocks them for the same day)</span>:<br>${db().resources.filter(o => o.id !== r.id && o.kind === 'Venue').map(o => `<label style="display:inline;font-weight:400;margin-right:14px"><input type="checkbox" data-uses="${o.id}" style="width:auto" ${(r.uses || []).includes(o.id) ? 'checked' : ''}> ${esc(o.name)}</label>`).join('')}</div>` : ''}
       <div class="grid g2"><label style="font-weight:400;align-self:end"><input type="checkbox" name="timed" style="width:auto" ${r.timed ? 'checked' : ''}> <b>Ask for the approximate arrival time</b><br><span class="small muted">For items several families book on the same day (e.g. 10th Day Kriya). Set “Bookings allowed per slot” above to how many can come.</span></label>
