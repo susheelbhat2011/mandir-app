@@ -30,6 +30,33 @@ const Bookings = (() => {
     return taken.length ? hhmm(Math.min(23 * 60, taken[taken.length - 1] + d)) : '07:00';
   }
   const timeTag = (b) => b.arrival ? ` · 🕖 ${fmtTime(b.arrival)}` : '';
+  // ---------- full-day bookings: from date & time to date & time (default 12 noon to 12 noon next day) ----------
+  const NOON = '12:00';
+  /** {fromDate, fromTime, toDate, toTime} for a full-day booking (older bookings get the default noon-to-noon), else null */
+  const span = (b) => b && isFull(b.slot || '') ? { fromDate: b.date, fromTime: b.fromTime || NOON, toDate: b.toDate || U.addDays(b.date, 1), toTime: b.toTime || NOON } : null;
+  const stamp = (d, t) => d + 'T' + t;
+  /** booking "days" run noon to noon: a full-day booking occupies every day whose window it touches */
+  function spanDays(b) {
+    const s = span(b); if (!s) return [b.date];
+    const start = stamp(s.fromDate, s.fromTime), end = stamp(s.toDate, s.toTime), out = [];
+    let d = s.fromTime < NOON ? U.addDays(s.fromDate, -1) : s.fromDate;
+    while (stamp(d, NOON) < end && out.length < 40) { if (stamp(U.addDays(d, 1), NOON) > start) out.push(d); d = U.addDays(d, 1); }
+    return out.length ? out : [b.date];
+  }
+  const covers = (b, date) => b.date === date || (isFull(b.slot || '') && spanDays(b).includes(date));
+  /** whole 24-hour periods charged for (at least 1) */
+  const spanUnits = (b) => { const s = span(b); if (!s) return 1; const h = (new Date(stamp(s.toDate, s.toTime)) - new Date(stamp(s.fromDate, s.fromTime))) / 36e5; return Math.max(1, Math.ceil(h / 24 - 1e-9)); };
+  /** "14-12-2026, 12:00 pm to 15-12-2026, 12:00 pm" for full-day bookings; otherwise date · slot · arrival */
+  function period(b) {
+    const s = span(b);
+    if (s) return `${fmtDate(s.fromDate)}, ${fmtTime(s.fromTime)} to ${fmtDate(s.toDate)}, ${fmtTime(s.toTime)}`;
+    return [fmtDate(b.date), b.slot, b.arrival ? 'arrival about ' + fmtTime(b.arrival) : ''].filter(Boolean).join(' · ');
+  }
+  /** availability over every day a booking covers */
+  function conflictFor(b, excludeId) {
+    for (const d of spanDays(b)) { const c = conflict(b.resourceId, d, b.slot, excludeId); if (c) return (spanDays(b).length > 1 || d !== b.date ? fmtDate(d) + ': ' : '') + c; }
+    return null;
+  }
 
   // ---------- availability engine ----------
   function blocksOn(resourceId, date, slot) {
@@ -37,7 +64,7 @@ const Bookings = (() => {
       && (b.slot === 'ALL' || !slot || b.slot === slot || isFull(b.slot) || isFull(slot)));
   }
   function bookingsOn(resourceId, date, excludeId) {
-    return db().bookings.filter(b => b.status !== 'cancelled' && b.date === date && b.id !== excludeId && overlaps(b.resourceId, resourceId));
+    return db().bookings.filter(b => b.status !== 'cancelled' && covers(b, date) && b.id !== excludeId && overlaps(b.resourceId, resourceId));
   }
   /** Returns null if free, otherwise a reason string. */
   function conflict(resourceId, date, slot, excludeId) {
@@ -98,7 +125,7 @@ const Bookings = (() => {
       }
       const dayBlocks = db().blocks.filter(b => b.from <= iso && b.to >= iso && (b.resourceId === 'ALL' || list.some(r => r.id === b.resourceId)));
       chips += dayBlocks.slice(0, 2).map(b => `<span class="chip blocked" title="${esc(b.reason)}">⛔ ${esc(b.resourceId === 'ALL' ? 'All' : (res(b.resourceId) || {}).name)}: ${esc(b.reason)}</span>`).join('');
-      const bks = db().bookings.filter(b => b.date === iso && b.status !== 'cancelled' && list.some(r => r.id === b.resourceId));
+      const bks = db().bookings.filter(b => covers(b, iso) && b.status !== 'cancelled' && list.some(r => r.id === b.resourceId));
       chips += bks.slice(0, 3).map(b => { const r = res(b.resourceId); const f = V.bookingFinance(b); return `<span class="chip ${f.pending > 0 ? 'due' : ''}" style="border-left-color:${r.color}" title="${esc(r.name)} · ${esc(b.slot)} · ${esc(b.name)} · pending ${inr(f.pending)}">${esc(r.name.split(' ')[0])} · ${esc(b.arrival ? fmtTime(b.arrival) : b.slot.split(' ')[0])} · ${esc(b.name.split(' ')[0])}</span>`; }).join('');
       if (bks.length + dayBlocks.length > 5) chips += `<span class="small muted">+${bks.length + dayBlocks.length - 5} more</span>`;
       html += `<div class="day ${d.getMonth() !== m - 1 ? 'other' : ''} ${iso === td ? 'today' : ''} ${iso < td ? 'past' : ''}" data-date="${iso}">
@@ -126,7 +153,7 @@ const Bookings = (() => {
         const own = s.bookings.filter(b => b.slot === s.slot || b.resourceId !== r.id).sort((a, b) => (mins(a.arrival) ?? 9999) - (mins(b.arrival) ?? 9999));
         const cap = Number(r.capacity) || 1, mine = own.filter(b => b.resourceId === r.id).length;
         html += `<div class="slot-row ${s.free ? 'free' : s.blocked ? 'blocked' : 'booked'}"><div><b>${esc(s.slot)}</b> · Rate ${inr(rateFor(r, s.slot))}${cap > 1 ? ` · <span class="small">${mine} of ${cap} booked${r.timed ? ` · about ${esc(String(r.duration || 4))} h each` : ''}</span>` : ''}
-          ${own.map(b => { const f = V.bookingFinance(b), st = bookingState(b); return `<div class="small">📌 ${b.arrival ? `<b>🕖 ${esc(fmtTime(b.arrival))}</b> – ` : r.timed && b.resourceId === r.id ? '<b class="warn-t">🕖 time not set</b> – ' : ''}${esc(b.bookingNo)} – ${esc(b.name)} (${esc(b.mobile)}) · Total ${inr(f.total)} · Paid ${inr(f.paid)} · <b>Pending ${inr(f.pending)}</b> <span class="badge ${st.cls}">${esc(st.label)}</span>
+          ${own.map(b => { const f = V.bookingFinance(b), st = bookingState(b); return `<div class="small">📌 ${b.arrival ? `<b>🕖 ${esc(fmtTime(b.arrival))}</b> – ` : r.timed && b.resourceId === r.id ? '<b class="warn-t">🕖 time not set</b> – ' : span(b) ? `<b>🕛 ${esc(period(b))}</b> – ` : ''}${esc(b.bookingNo)} – ${esc(b.name)} (${esc(b.mobile)}) · Total ${inr(f.total)} · Paid ${inr(f.paid)} · <b>Pending ${inr(f.pending)}</b> <span class="badge ${st.cls}">${esc(st.label)}</span>
             ${f.pending > 0 && can('donate') ? `<a class="btn sm" href="#/donate?booking=${b.id}">Collect</a>` : ''}</div>`; }).join('')}
           ${!s.free && !own.length ? `<div class="small muted">${esc(s.reason)}</div>` : ''}</div>
           <div>${s.free ? (past ? '<span class="badge">Past date</span>' : can('book') ? `<button class="btn sm primary" data-book="${r.id}|${esc(s.slot)}">Book</button>` : '<span class="badge ok">Available</span>') : ''}</div></div>`;
@@ -158,6 +185,10 @@ const Bookings = (() => {
       <label>Slot *<select name="slot" id="bk-slot"></select></label></div>
       <div id="bk-avail" class="small" style="margin:-4px 0 10px"></div>
       <div id="bk-timebox" class="hidden bk-timebox"></div>
+      <div id="bk-span" class="hidden bk-timebox"><div class="small" style="margin-bottom:6px"><b>🕛 Full day – from and to</b> <span class="muted">(normally 12 noon to 12 noon the next day)</span></div>
+        <div class="grid g4"><label>From date<input id="bk-fdate" readonly></label><label>From time *<input type="time" name="fromTime" step="900"></label>
+        <label>To date *<input type="date" name="toDate"></label><label>To time *<input type="time" name="toTime" step="900"></label></div>
+        <div class="small" id="bk-span-msg"></div></div>
       <div class="grid g3"><label>Mobile *<input name="mobile" id="bk-mobile" inputmode="numeric" maxlength="14" value="${esc(b.mobile || '')}" ${existing ? 'readonly' : ''}></label>
       <label>Name *<input name="name" value="${esc(b.name || '')}"></label><label>Email<input name="email" type="email" value="${esc(b.email || '')}"></label></div>
       <div id="bk-lookup" class="lookup-status"></div>
@@ -173,6 +204,22 @@ const Bookings = (() => {
       <div class="row" style="justify-content:flex-end"><button type="submit" class="btn" name="go" value="save">Save${existing ? '' : ' as tentative'}</button>${existing ? '' : '<button type="submit" class="btn primary" name="go" value="pay">Save &amp; collect advance</button>'}</div></form>`, { wide: true });
     const f = $('#bk-form'); let submitter = 'save';
     f.querySelectorAll('button[type=submit]').forEach(x => x.onclick = () => { submitter = x.value; });
+    /** full-day slot: from / to date and time (default 12 noon to 12 noon next day); the rate follows the number of 24-hour periods */
+    const cand = () => ({ resourceId: f.resourceId.value, date: f.date.value, slot: f.slot.value, fromTime: f.fromTime.value || NOON, toDate: f.toDate.value || U.addDays(f.date.value, 1), toTime: f.toTime.value || NOON });
+    let spanFor = '';
+    const spanBox = (resetTimes) => {
+      const box = $('#bk-span'), full = isFull(f.slot.value || '');
+      box.classList.toggle('hidden', !full); if (!full) return;
+      const s0 = existing && b.date === f.date.value && isFull(b.slot || '') && !resetTimes ? span(b) : null;
+      if (spanFor !== f.date.value || resetTimes) {
+        const prevTo = spanFor && f.toDate.value ? Math.round((new Date(f.toDate.value) - new Date(spanFor)) / 864e5) : 1;
+        f.fromTime.value = s0 ? s0.fromTime : (f.fromTime.value || NOON); f.toTime.value = s0 ? s0.toTime : (f.toTime.value || NOON);
+        f.toDate.value = s0 ? s0.toDate : U.addDays(f.date.value, Math.max(0, prevTo)); spanFor = f.date.value;
+      }
+      $('#bk-fdate').value = fmtDate(f.date.value); f.toDate.min = f.date.value;
+      const c = cand(), ok = stamp(c.toDate, c.toTime) > stamp(c.date, c.fromTime), n = spanUnits(c);
+      $('#bk-span-msg').innerHTML = ok ? `<span class="badge ok">OK</span> ${esc(period(c))} · ${n} day${n === 1 ? '' : 's'}${n > 1 ? ' – rate ' + inr(rateFor(res(c.resourceId), c.slot)) + ' × ' + n : ''}` : '<span class="error">The “to” date and time must be after the “from” time.</span>';
+    };
     const fillSlots = (keep) => { const r = res(f.resourceId.value); $('#bk-slot').innerHTML = r.slots.map(s => `<option ${s === keep ? 'selected' : ''}>${esc(s)}</option>`).join(''); };
     const fillAddons = (useSaved) => {
       const r = res(f.resourceId.value), list = r.addons || [];
@@ -184,12 +231,13 @@ const Bookings = (() => {
     const addonsSel = () => { const r = res(f.resourceId.value); return [...f.querySelectorAll('[data-addon]')].filter(c => c.checked).map(c => r.addons[c.dataset.addon]).map(a => ({ name: a.name, rate: Number(a.rate) || 0 })); };
     const price = (reset, addonChange) => {
       const r = res(f.resourceId.value);
-      if (reset || !f.rate.value) f.rate.value = existing && !reset ? b.rate : rateFor(r, f.slot.value);
+      spanBox(false);
+      if (reset || !f.rate.value) f.rate.value = existing && !reset ? b.rate : rateFor(r, f.slot.value) * (isFull(f.slot.value || '') ? spanUnits(cand()) : 1);
       const tot = Math.max(0, (Number(f.rate.value) || 0) + sum(addonsSel(), a => a.rate) - (Number(f.discount.value) || 0));
       // full payment needed for confirmation when the advance equals the rate
       if (reset || f.advance.value === '' || (addonChange && Number(r.advance) >= Number(r.rate))) f.advance.value = existing && !reset && !addonChange ? b.advance : (Number(r.advance) >= Number(r.rate) ? tot : r.advance);
       $('#bk-total').value = inr(tot);
-      const c = conflict(f.resourceId.value, f.date.value, f.slot.value, b.id);
+      const c = conflictFor(cand(), b.id);
       $('#bk-avail').innerHTML = c ? `<span class="badge bad">Not available</span> ${esc(c)}` : '<span class="badge ok">Available</span>';
       timeBox();
     };
@@ -220,6 +268,7 @@ const Bookings = (() => {
     fillSlots(b.slot || pre.slot); fillAddons(true); price(!existing);
     f.resourceId.onchange = () => { fillSlots(); fillAddons(false); price(true); };
     f.slot.onchange = () => price(true); f.date.onchange = () => price(false);
+    f.fromTime.onchange = f.toDate.onchange = f.toTime.onchange = () => price(true);
     f.rate.oninput = f.discount.oninput = () => price(false);
     $('#bk-mobile').oninput = () => {
       const mob = U.cleanMobile(f.mobile.value); if (mob.length < 10) { $('#bk-lookup').innerHTML = ''; return; }
@@ -235,7 +284,12 @@ const Bookings = (() => {
       if (!x.name) return toast('Name is required.', 'bad');
       if (!U.isEmail(x.email)) return toast('Invalid email.', 'bad');
       if (!x.date || (x.date < today() && (!existing || x.date !== b.date))) return toast('Choose today or a future date.', 'bad');
-      const c = conflict(x.resourceId, x.date, x.slot, b.id); if (c) return toast('Not available: ' + c, 'bad');
+      if (isFull(x.slot)) {
+        x.fromTime = x.fromTime || NOON; x.toDate = x.toDate || U.addDays(x.date, 1); x.toTime = x.toTime || NOON;
+        if (stamp(x.toDate, x.toTime) <= stamp(x.date, x.fromTime)) return toast('The “to” date and time must be after the “from” time.', 'bad');
+        if (spanUnits(x) > 30) return toast('A booking can run for at most 30 days.', 'bad');
+      } else { x.fromTime = ''; x.toDate = ''; x.toTime = ''; }
+      const c = conflictFor(x, b.id); if (c) return toast('Not available: ' + c, 'bad');
       const rr = res(x.resourceId), otherTimes = {};
       if (rr.timed) {
         const others = sameSlot(rr.id, x.date, x.slot, b.id);
@@ -261,7 +315,7 @@ const Bookings = (() => {
       if (timed.length) await Store.commit('BOOKING_TIME', timed.map(o => `${o.bookingNo} ${o.arrival}`).join(', '));
       let bk = existing;
       if (existing) {
-        const nv = { resourceId: x.resourceId, date: x.date, slot: x.slot, arrival: x.arrival || '', name: x.name, email: x.email, address: x.address, occasion: x.occasion, guests: x.guests, notes: x.notes, rate, discount, advance, addons };
+        const nv = { resourceId: x.resourceId, date: x.date, slot: x.slot, arrival: x.arrival || '', fromTime: x.fromTime, toDate: x.toDate, toTime: x.toTime, name: x.name, email: x.email, address: x.address, occasion: x.occasion, guests: x.guests, notes: x.notes, rate, discount, advance, addons };
         const p = {}; for (const k of Object.keys(nv)) if (JSON.stringify(b[k] ?? '') !== JSON.stringify(nv[k] ?? '')) p[k] = nv[k];
         if (!Object.keys(p).length) { U.closeModal(); if (submitter === 'pay') location.hash = '#/donate?booking=' + b.id; else toast('Nothing was changed', 'ok'); return; }
         Object.assign(p, { updatedAt: Date.now(), updatedBy: Store.session.username });
@@ -270,10 +324,10 @@ const Bookings = (() => {
         if (!r) return;
         if (r === 'requested') { U.closeModal(); done(); if (submitter === 'pay') location.hash = '#/donate?booking=' + b.id; return; }
       } else {
-        bk = { id: U.uid(), bookingNo: Store.nextNo('B', x.date), resourceId: x.resourceId, date: x.date, slot: x.slot, arrival: x.arrival || '', devoteeId: devotee.id, mobile: x.mobile, name: x.name, email: x.email, address: x.address,
+        bk = { id: U.uid(), bookingNo: Store.nextNo('B', x.date), resourceId: x.resourceId, date: x.date, slot: x.slot, arrival: x.arrival || '', fromTime: x.fromTime, toDate: x.toDate, toTime: x.toTime, devoteeId: devotee.id, mobile: x.mobile, name: x.name, email: x.email, address: x.address,
           occasion: x.occasion, guests: x.guests, notes: x.notes, rate, addons, discount, advance, status: 'booked', createdBy: Store.session.username, createdAt: Date.now() };
         db().bookings.push(bk);
-        await Store.commit('BOOKING_ADD', `${bk.bookingNo} ${res(bk.resourceId).name} ${bk.date} ${bk.slot}${bk.arrival ? ' ' + bk.arrival : ''} ${bk.name} total ${gross - discount}`);
+        await Store.commit('BOOKING_ADD', `${bk.bookingNo} ${res(bk.resourceId).name} ${bk.date} ${bk.slot}${bk.arrival ? ' ' + bk.arrival : ''}${bk.toDate ? ' ' + bk.fromTime + '→' + bk.toDate + ' ' + bk.toTime : ''} ${bk.name} total ${gross - discount}`);
       }
       if (!existing && Store.cloud.enabled) { const ren = await Store.cloud.flush(); bk = db().bookings.find(z => z.id === bk.id) || bk; if (ren.length) App.afterSync({ renumbered: ren }); }
       U.closeModal(); toast('Booking saved: ' + bk.bookingNo, 'ok'); done();
@@ -323,7 +377,7 @@ const Bookings = (() => {
       if (st === 'cancelled') rows = rows.filter(b => b.status === 'cancelled'); else if (st) rows = rows.filter(b => b.status !== 'cancelled' && (st === 'due' ? V.bookingFinance(b).pending > 0 : V.bookingFinance(b).paid < (Number(b.advance) || 0)));
       rows.sort((a, b) => (w === 'past' ? b.date.localeCompare(a.date) : a.date.localeCompare(b.date)) || (mins(a.arrival) ?? 9999) - (mins(b.arrival) ?? 9999));
       $('#bl-body').innerHTML = rows.map(b => { const rr = res(b.resourceId) || {}, f = V.bookingFinance(b), s = bookingState(b); return `<tr class="${b.status === 'cancelled' ? 'void' : ''}">
-        <td class="nowrap">${esc(b.bookingNo)}</td><td class="nowrap">${esc(fmtDate(b.date))}<br><span class="small muted">${esc(b.slot)}${b.arrival ? ' · 🕖 ' + esc(fmtTime(b.arrival)) : ''}</span></td><td>${esc(rr.name)}${b.occasion ? '<br><span class="small muted">' + esc(b.occasion) + '</span>' : ''}</td>
+        <td class="nowrap">${esc(b.bookingNo)}</td><td class="nowrap">${esc(fmtDate(b.date))}<br><span class="small muted">${esc(b.slot)}${b.arrival ? ' · 🕖 ' + esc(fmtTime(b.arrival)) : ''}${span(b) ? '<br>🕛 ' + esc(fmtTime(span(b).fromTime)) + ' → ' + esc(fmtDate(span(b).toDate)) + ' ' + esc(fmtTime(span(b).toTime)) : ''}</span></td><td>${esc(rr.name)}${b.occasion ? '<br><span class="small muted">' + esc(b.occasion) + '</span>' : ''}</td>
         <td>${esc(b.name)}<br><span class="small muted">${esc(b.mobile)}</span></td><td class="num">${inr(f.total)}</td><td class="num">${inr(f.paid)}</td><td class="num">${f.pending ? '<b>' + inr(f.pending) + '</b>' : '–'}</td>
         <td><span class="badge ${s.cls}">${esc(s.label)}</span>${Approvals.badge('bookings', b.id)}</td>
         <td class="nowrap">${b.status !== 'cancelled' ? `${f.pending > 0 && can('donate') ? `<a class="btn sm primary" href="#/donate?booking=${b.id}">Collect</a>` : ''}
@@ -351,8 +405,8 @@ const Bookings = (() => {
         render();
       }
     };
-    $('#bl-csv').onclick = () => U.download(`bookings_${today()}.csv`, U.toCSV([['Booking No', 'Date', 'Slot', 'Arrival (approx.)', 'Venue/Puja', 'Name', 'Mobile', 'Email', 'Occasion', 'Rate', 'Discount', 'Total', 'Advance Required', 'Paid', 'Pending', 'Status'],
-      ...rows.map(b => { const f = V.bookingFinance(b); return [b.bookingNo, fmtDate(b.date), b.slot, fmtTime(b.arrival), (res(b.resourceId) || {}).name, b.name, b.mobile, b.email, b.occasion, b.rate, b.discount, f.total, b.advance, f.paid, f.pending, bookingState(b).label]; })]));
+    $('#bl-csv').onclick = () => U.download(`bookings_${today()}.csv`, U.toCSV([['Booking No', 'Date', 'Slot', 'Arrival / From – To', 'Venue/Puja', 'Name', 'Mobile', 'Email', 'Occasion', 'Rate', 'Discount', 'Total', 'Advance Required', 'Paid', 'Pending', 'Status'],
+      ...rows.map(b => { const f = V.bookingFinance(b); return [b.bookingNo, fmtDate(b.date), b.slot, span(b) ? period(b) : fmtTime(b.arrival), (res(b.resourceId) || {}).name, b.name, b.mobile, b.email, b.occasion, b.rate, b.discount, f.total, b.advance, f.paid, f.pending, bookingState(b).label]; })]));
   }
 
   // ---------- resources (settings) ----------
@@ -402,5 +456,5 @@ const Bookings = (() => {
     };
   }
 
-  return { calendar, list, resourceList, editResource, conflict, fmtTime };
+  return { calendar, list, resourceList, editResource, conflict, conflictFor, fmtTime, span, spanDays, spanUnits, period };
 })();

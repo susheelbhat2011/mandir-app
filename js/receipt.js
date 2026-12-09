@@ -47,12 +47,13 @@ const Receipt = (() => {
     const db = Store.db, b = (db.bookings || []).find(x => x.id === d.bookingId); if (!b) return null;
     const r = (db.resources || []).find(x => x.id === b.resourceId) || { name: 'Booking' };
     const n = v => Number(v) || 0, rs = v => '₹' + n(v).toLocaleString('en-IN', { maximumFractionDigits: 2 });
-    const items = [[r.name + (b.slot ? ' (' + b.slot + ')' : ''), n(b.rate)], ...(b.addons || []).map(a => [a.name, n(a.rate)])];
+    const units = typeof Bookings !== 'undefined' && Bookings.span(b) ? Bookings.spanUnits(b) : 1;
+    const items = [[r.name + (b.slot ? ' (' + b.slot + (units > 1 ? ', ' + units + ' days' : '') + ')' : ''), n(b.rate)], ...(b.addons || []).map(a => [a.name, n(a.rate)])];
     const chosen = new Set((b.addons || []).map(a => String(a.name).toLowerCase()));
     const notTaken = (r.addons || []).filter(a => !chosen.has(String(a.name).toLowerCase()) && Number(a.rate) > 0).map(a => [a.name, n(a.rate)]);
     const total = Math.max(0, items.reduce((t, i) => t + i[1], 0) - n(b.discount));
     const paid = (db.donations || []).filter(x => x.bookingId === b.id && x.status !== 'void' && x.chequeStatus !== 'bounced' && (x.createdAt || 0) <= (d.createdAt || Infinity)).reduce((t, x) => t + n(x.amount), 0);
-    const when = [fmtDate(b.date), b.slot, b.arrival && typeof Bookings !== 'undefined' ? 'arrival about ' + Bookings.fmtTime(b.arrival) : ''].filter(Boolean).join(' · ');
+    const when = typeof Bookings !== 'undefined' ? Bookings.period(b) : fmtDate(b.date);
     return { b, r, items, notTaken, discount: n(b.discount), total, paid, balance: Math.max(0, total - paid), when, rs,
       includes: String(r.includes || '').trim(), extra: extraNote(r) };
   }

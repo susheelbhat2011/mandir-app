@@ -234,7 +234,7 @@ const V = (() => {
     const stmtLink = params.stmt && params.line ? { stmt: params.stmt, line: params.line } : null;
     const res = booking && db().resources.find(r => r.id === booking.resourceId);
     // remarks start with the "on account of" choice (plus the booking details); the user adds any other remark after it
-    const autoRemark = (p) => p + (booking ? ` – ${res ? res.name + ', ' : ''}${fmtDate(booking.date)}${booking.slot ? ' (' + booking.slot + (booking.arrival ? ', about ' + Bookings.fmtTime(booking.arrival) : '') + ')' : ''}, Booking ${booking.bookingNo}` : '');
+    const autoRemark = (p) => p + (booking ? ` – ${res ? res.name + ', ' : ''}${Bookings.span(booking) ? Bookings.period(booking) + ' (' + booking.slot : fmtDate(booking.date) + (booking.slot ? ' (' + booking.slot : '')}${booking.slot ? (booking.arrival ? ', about ' + Bookings.fmtTime(booking.arrival) : '') + ')' : ''}, Booking ${booking.bookingNo}` : '');
     const remark0 = autoRemark(pre.purpose || s.donationPurposes[0]);
     el.innerHTML = `<h2>${booking ? 'Booking Payment' : 'New Donation'}</h2>
       ${stmtLink ? '<div class="warnbox">Creating a receipt for an unmatched bank / Paytm entry – it will be linked automatically when saved.</div>' : ''}${booking ? `<div class="warnbox">Payment for booking <b>${esc(booking.bookingNo)}</b> – ${esc(res && res.name)} on ${esc(fmtDate(booking.date))} (${esc(booking.slot)}). Balance due: <b>${inr(bookingFinance(booking).pending)}</b></div>` : ''}

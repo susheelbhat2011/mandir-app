@@ -54,7 +54,7 @@ const Approvals = (() => {
     }
     if (changes.some(c => c.check)) for (const c of changes) if (c.check === 'booking') {
       const b = { ...db().bookings.find(x => x.id === c.id), ...c.patch };
-      const cf = Bookings.conflict(b.resourceId, b.date, b.slot, b.id); if (cf && b.status !== 'cancelled') throw new Error(`${c.label}: not available any more – ${cf}`);
+      const cf = Bookings.conflictFor(b, b.id); if (cf && b.status !== 'cancelled') throw new Error(`${c.label}: not available any more – ${cf}`);
     }
     for (const c of changes) {
       const arr = db()[c.list]; const i = arr.findIndex(x => x.id === c.id);
