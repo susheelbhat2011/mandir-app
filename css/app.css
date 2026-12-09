@@ -361,3 +361,17 @@ a.btn{text-decoration:none}
 }
 @media print{.dash-hero{background:none;color:#000;box-shadow:none}.dh-actions{display:none}}
 .dash .card-head a{text-decoration:none;font-weight:600;font-size:12.5px}
+
+/* security check */
+.sec-sum{display:flex;flex-wrap:wrap;gap:8px;margin:4px 0 14px}
+.sec-pill{padding:6px 12px;border-radius:20px;font-weight:700;font-size:13px}.sec-pill.ok{background:#e6f5ea;color:#0a7d27}.sec-pill.warn{background:#fff1d6;color:#9a5b00}.sec-pill.bad{background:#fdeaea;color:#c62828}
+.sec-area{background:#fff;border:1px solid #ece6e0;border-radius:14px;padding:14px 16px;margin-bottom:12px}
+.sec-area h4{margin:0 0 8px;font-size:15px;display:flex;align-items:center;gap:8px}
+.sec-dot{width:22px;height:22px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:12px;color:#fff}.sec-dot.ok{background:#0a7d27}.sec-dot.warn{background:#d98a00}.sec-dot.bad{background:#c62828}
+.sec-area ul{list-style:none;margin:0;padding:0}
+.sec-area li{display:flex;gap:10px;padding:8px 0;border-top:1px solid #f4f0ec;font-size:13px}
+.sec-area li:first-child{border-top:0}
+.sec-area li b{display:block}.sec-area li span{display:block;color:#6b6460;font-size:12.5px;margin-top:1px}
+.sec-area li em{display:block;font-style:normal;margin-top:4px;font-size:12.5px;background:#fbf6f1;border-left:3px solid #e0a100;padding:5px 8px;border-radius:0 6px 6px 0}
+.sec-ic{flex:0 0 18px;font-weight:700}.sec-ok .sec-ic{color:#0a7d27}.sec-warn .sec-ic{color:#d98a00}.sec-bad .sec-ic{color:#c62828}
+.badge.bad{background:#fdeaea;color:#c62828}

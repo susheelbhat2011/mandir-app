@@ -58,11 +58,13 @@ const CloudView = (() => {
         <div class="kpi"><div class="label">Last synced</div><div class="value" style="font-size:20px">${esc(ago(st.at))}</div><div class="sub">checks every 20 seconds while the app is open</div></div>
         <div class="kpi ${st.pending ? 'alert' : 'good'}"><div class="label">Changes waiting to upload</div><div class="value">${st.pending}</div><div class="sub">${st.pending ? 'will upload when the internet is back' : 'nothing pending'}</div></div>
         <div class="kpi"><div class="label">Cloud version</div><div class="value">${st.rev}</div><div class="sub small">${st.kind === 'github' ? '🐙 ' : ''}${esc(st.url.replace(/^https:\/\//, ''))}</div></div></div>
-      ${admin && st.kind === 'supabase' && !s.supaScript2 ? `<div class="warnbox"><b>One-time update for Supabase (2 minutes):</b> the cloud script now keeps fewer old copies, so the free 500 MB limit is never reached.
+      ${admin && st.kind === 'supabase' && !s.supaScript3 ? `<div class="warnbox"><b>One-time update for Supabase (2 minutes) – script version 3:</b> keeps fewer old copies (the free 500 MB is never reached), adds limits (25 MB per save, at most 3 data stores) and the 🛡️ Security check.
         <ol style="margin:6px 0 6px 18px"><li><button class="btn sm" id="cl-copysql2">📋 Copy setup script</button></li><li><a class="btn sm" href="${sqlNew}" target="_blank" rel="noopener">🧾 Open Supabase SQL Editor</a> → paste (Ctrl+V) → <b>Run</b> (your data is not touched).</li><li><button class="btn sm" id="cl-sqldone">✔ Done</button></li></ol></div>` : ''}
       <div class="card"><button class="btn primary" id="cl-sync">⟳ Sync now</button> <button class="btn" id="cl-relink">🔑 Update token / link code</button>
         ${st.renumbered.length ? `<div class="warnbox" style="margin-top:10px">Numbers changed because two devices issued the same number at the same moment: ${st.renumbered.map(r => esc(r.from + ' → ' + r.to)).join(', ')}</div>` : ''}</div>
-      ${admin ? `<div class="card"><h3>🔗 ${st.kind === 'github' ? 'GitHub' : 'Supabase'} links</h3><div class="toolbar" style="flex-wrap:wrap;gap:8px">${links}</div>
+      ${admin ? `<div class="card"><div class="card-head"><h3>🛡️ Security check</h3><div class="spacer"></div><a class="btn primary" href="#/security">▶ Run the security check</a></div>
+        <p class="small" style="margin:0">Audits RLS, keys, ownership and limits of the ${st.kind === 'github' ? 'GitHub repository' : 'Supabase project'} – read-only. ${Security.lastLine()}</p></div>
+      <div class="card"><h3>🔗 ${st.kind === 'github' ? 'GitHub' : 'Supabase'} links</h3><div class="toolbar" style="flex-wrap:wrap;gap:8px">${links}</div>
         <p class="small muted">Sign in with the account that created it. ${st.kind === 'github' ? 'The token expires – renew it on GitHub, then use “🔑 Update token / link code” above.' : 'If the cloud shows “Offline” for everyone, open the project: a free project that was not used for a week is paused – click <b>Restore project</b> there and wait a few minutes. Nothing is lost.'}</p></div>
       <div class="card"><h3>📲 Add another device</h3>
         <p>On the other computer / phone open the app → on the sign-in screen tap <b>“Connect this device to the trust's cloud”</b> → paste the <b>device link code</b> → then sign in with that person's own user ID and password.</p>
@@ -73,7 +75,7 @@ const CloudView = (() => {
       <div class="card"><h3>Disconnect this device</h3><p class="small">Stops syncing on this device only. Its data stays here; the cloud and the other devices are not affected.</p><button class="btn danger" id="cl-disc">Disconnect this device</button></div>`
         : '<p class="small muted">Only the administrator can add devices or change cloud settings.</p>'}`;
     $('#cl-copysql2') && ($('#cl-copysql2').onclick = async () => { try { const t = await (await fetch('supabase/setup.sql', { cache: 'no-store' })).text(); await navigator.clipboard.writeText(t); toast('Copied – paste it in the Supabase SQL editor and click Run', 'ok'); } catch (e) { window.open('supabase/setup.sql', '_blank'); } });
-    $('#cl-sqldone') && ($('#cl-sqldone').onclick = async () => { s.supaScript2 = true; await Store.commit('CLOUD_SCRIPT_V2', 'Supabase script updated'); view(el); });
+    $('#cl-sqldone') && ($('#cl-sqldone').onclick = async () => { s.supaScript2 = true; s.supaScript3 = true; await Store.commit('CLOUD_SCRIPT_V3', 'Supabase script updated to version 3'); location.hash = '#/security'; });
     $('#cl-sync').onclick = async () => { try { const r = await C().sync({ force: true }); toast(r.applied || r.pushed ? 'Synced' : 'Already up to date', 'ok'); } catch (e) { toast(e.message, 'bad'); } App.route(); };
     $('#cl-code') && ($('#cl-code').onclick = showCode);
     $('#cl-relink').onclick = () => {
@@ -139,7 +141,7 @@ const CloudView = (() => {
     const state = st.state === 'ok' ? '<span class="badge ok">✔ in sync</span>' : st.state === 'syncing' ? '<span class="badge">⟳ syncing</span>' : '<span class="badge warn">⚠ offline</span>';
     return st.kind
       ? `<div class="card" id="dash-cloud"><div class="card-head"><h3>🔗 Cloud links – ${name}</h3> ${state}<div class="spacer"></div><a href="#/cloud">☁️ Cloud Sync →</a></div>
-          <div class="toolbar" style="flex-wrap:wrap;gap:8px">${L.html}</div>
+          <div class="toolbar" style="flex-wrap:wrap;gap:8px">${L.html} <a class="btn" href="#/security">🛡️ Security check</a> ${Security.dashLine()}</div>
           <p class="small muted" style="margin-bottom:0">Only the administrator sees this. What each link is for, and the ${st.kind === 'github' ? 'Supabase' : 'GitHub'} links: <a href="#/help?s=cloud">❓ Help → Cloud Sync</a>.</p></div>`
       : `<div class="card" id="dash-cloud"><div class="card-head"><h3>🔗 Cloud links</h3> <span class="badge warn">not connected</span><div class="spacer"></div><a href="#/cloud">☁️ Connect on Cloud Sync →</a></div>
           <p class="small" style="margin-bottom:0">This device keeps the data only in this browser. Connect Supabase or a private GitHub repository so all devices share the same data – the set-up links are in <a href="#/help?s=cloud">❓ Help → Cloud Sync</a>.</p></div>`;

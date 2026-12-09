@@ -35,9 +35,9 @@ const GHVault = (() => {
     try { res = await fetch(API + path, { method, headers: h, body: body ? JSON.stringify(body) : undefined, signal: ctl.signal, cache: 'no-store' }); }
     catch (e) { throw new Error(e.name === 'AbortError' ? 'GitHub did not answer in time (slow or no internet).' : 'No internet connection to GitHub.'); }
     finally { clearTimeout(t); }
-    if (res.status === 304) return { status: 304, body: null, etag };
+    if (res.status === 304) return { status: 304, body: null, etag, headers: res.headers };
     const txt = await res.text(); let j = null; try { j = JSON.parse(txt); } catch (e) { /* not json */ }
-    if (res.ok || ok.includes(res.status)) return { status: res.status, body: j, etag: res.headers.get('ETag') || '' };
+    if (res.ok || ok.includes(res.status)) return { status: res.status, body: j, etag: res.headers.get('ETag') || '', headers: res.headers };
     const msg = (j && j.message) || txt || res.statusText;
     if (res.status === 401) throw new Error('GitHub refused the access token (wrong, expired or revoked). The administrator can make a new token and share a new device link code.');
     if (res.status === 403 || res.status === 429) {
@@ -179,5 +179,17 @@ const GHVault = (() => {
     return res;
   }
 
-  return { pull, decode, push, create, check, split, join };
+
+  /** facts for the Security check: visibility, ownership, permissions, size and the hourly request limit */
+  async function audit(c) {
+    const r = await req(c, 'GET', repo(c));
+    const h = r.headers, b = r.body || {};
+    let rate = null; try { const x = (await req(c, 'GET', '/rate_limit')).body; rate = x && (x.resources ? x.resources.core : x.rate); } catch (e) { /* optional */ }
+    return { private: !!b.private, visibility: b.visibility || (b.private ? 'private' : 'public'), owner: b.owner ? b.owner.login : '', ownerType: b.owner ? b.owner.type : '',
+      permissions: b.permissions || null, sizeKB: Number(b.size) || 0, archived: !!b.archived, fork: !!b.fork,
+      scopes: h ? h.get('x-oauth-scopes') : null, tokenExpires: h ? h.get('github-authentication-token-expiration') : null,
+      rate: rate ? { limit: rate.limit, remaining: rate.remaining, reset: rate.reset * 1000 } : null };
+  }
+
+  return { pull, decode, push, create, check, audit, split, join };
 })();

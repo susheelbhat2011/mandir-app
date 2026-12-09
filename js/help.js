@@ -338,6 +338,14 @@ const Help = (() => {
         <li><b>Backup:</b> ${go('backup', '💾 Backup')} → download and keep the file on a pen drive / Google Drive every week. A backup can be restored on any device.</li>
       </ul>${cloudLinksHelp()}` },
 
+    { id: 'security', icon: '🛡️', title: 'Security check – RLS, keys, ownership and limits', roles: ADM, body: () => `
+      <p>${go('security', '🛡️ Security check')} (menu, Cloud Sync and the Dashboard cloud card) audits the trust's cloud store and explains every finding as ✔ passed, ⚠ look at, or ✖ fix – with what to do. It only reads; nothing is changed. Run it <b>once a month</b> and after any change in Supabase or GitHub. Each run is written to the Audit Log.</p>
+      <table><tr><th>Area</th><th>Supabase</th><th>GitHub</th></tr>
+        <tr><td>🔒 RLS</td><td>Row-level security is on for the app's tables, there are no access policies, and the public roles have no table rights. Also lists any other table in the project without RLS.</td><td>The repository is private.</td></tr>
+        <tr><td>🔑 Keys</td><td>Only the publishable / anon key is on the devices – a <b>secret (service_role) key is refused</b> when connecting. The cloud sees the devices as “anon”. The vault token is long, and the cloud stores only its fingerprint.</td><td>Fine-grained token (one repository), no administrator scopes, and the expiry date.</td></tr>
+        <tr><td>👤 Ownership</td><td>Tables and functions belong to the database owner; the app's functions are security-definer with a fixed search_path; internal functions cannot be called from outside.</td><td>Who owns the repository, and that the token can read and write.</td></tr>
+        <tr><td>📏 Limits</td><td>Database space against the free 500 MB; one save at most 25 MB; history size; at most 3 data stores in the project.</td><td>Repository size (under 1 GB) and the hourly request limit.</td></tr></table>
+      <p class="small">Supabase projects need the setup script <b>version 3</b> for the full check – Cloud Sync shows the one-time update card until it is done.</p>` },
     { id: 'trouble', icon: '🛠️', title: 'Problems and what to do', roles: ALL, body: `
       <table><tr><th>Problem</th><th>What to do</th></tr>
         <tr><td>A new feature mentioned is not visible / the app looks old</td><td>Press <b>Ctrl+Shift+R</b> (computer) or close the app fully and open again (phone). Updates reach everyone within a few minutes.</td></tr>

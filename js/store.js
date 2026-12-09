@@ -400,6 +400,19 @@ const Store = (() => {
   const listeners = new Set();
   function cloudStatus(st, err) { cloudState.state = st; if (err !== undefined) cloudState.error = err || ''; if (st === 'ok') cloudState.at = Date.now(); listeners.forEach(f => { try { f(cloudState); } catch (e) { /* ignore */ } }); }
   const b64u = (bytes) => b64(bytes).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+
+  /** what kind of Supabase API key this is – the app must only ever hold the public (anon / publishable) key */
+  function keyKind(k) {
+    k = String(k || '');
+    if (/^sb_secret_/i.test(k)) return { kind: 'secret', secret: true, label: 'secret key (sb_secret_…)' };
+    if (/^sb_publishable_/i.test(k)) return { kind: 'publishable', label: 'publishable key (sb_publishable_…)' };
+    if (/^eyJ/.test(k)) {
+      try { const p = JSON.parse(atob(k.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))); const role = p.role || '';
+        return { kind: 'jwt', role, secret: role === 'service_role', label: `legacy JWT key, role “${role || 'unknown'}”`, exp: p.exp ? p.exp * 1000 : 0 }; }
+      catch (e) { return { kind: 'jwt', label: 'legacy JWT key (unreadable)' }; }
+    }
+    return { kind: 'unknown', label: 'unrecognised key' };
+  }
   async function rpc(fn, args, timeout = 20000, c = cloud) {
     const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), timeout);
     const h = { 'Content-Type': 'application/json', apikey: c.k };
@@ -412,9 +425,12 @@ const Store = (() => {
     if (!res.ok) {
       const msg = (body && (body.message || body.hint)) || txt || res.statusText;
       if (/access denied/i.test(msg)) throw new Error('The cloud refused this device (wrong or old link code). Ask the administrator for the current link code.');
+      if (/could not find the function.*sgsmt_vault_check|sgsmt_vault_check.*(not find|does not exist)/i.test(msg)) throw new Error('OLD_SCRIPT');
       if (/could not find the function|PGRST202/i.test(msg)) throw new Error('The cloud database is not set up yet – run supabase/setup.sql in the Supabase SQL editor.');
       if (res.status === 401 || /api key/i.test(msg)) throw new Error('The Supabase key is not accepted – copy the "anon" / "publishable" key again.');
-      throw new Error('Cloud error: ' + msg);
+      if (/vault limit reached/i.test(msg)) throw new Error('This Supabase project already holds the maximum of 3 trust data stores. Use the existing one (link code), or remove old ones in Supabase → Table Editor → sgsmt_vault.');
+      if (/data too large/i.test(msg)) throw new Error('The data is larger than the cloud limit of 25 MB per save. Take a backup and ask for help before continuing.');
+            throw new Error('Cloud error: ' + msg);
     }
     return body;
   }
@@ -509,6 +525,7 @@ const Store = (() => {
   const CODE = 'SGSMT1.';
   const cloudApi = {
     get enabled() { return !!cloud; },
+    keyKind,
     get status() { return { ...cloudState, enabled: !!cloud, kind: cloud ? (cloud.g ? 'github' : 'supabase') : '', pending: cloud ? Math.max(0, (cloud.seq || 0) - (cloud.pushed || 0)) : 0, rev: cloud ? (cloud.g ? String(cloud.rev || '').slice(0, 7) : cloud.rev) : 0, url: cloud ? (cloud.g ? 'github.com/' + cloud.r : cloud.u) : '' }; },
     onChange(f) { listeners.add(f); return () => listeners.delete(f); },
     sync: cloudSync,
@@ -529,6 +546,7 @@ const Store = (() => {
       u = String(u || '').trim().replace(/\/+$/, ''); k = String(k || '').trim();
       if (!/^https:\/\/[a-z0-9-]+\.supabase\.(co|in)$/i.test(u) && !/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(u)) throw new Error('The Project URL looks like https://abcdefgh.supabase.co');
       if (k.length < 20) throw new Error('Paste the anon / publishable API key.');
+      const kk = keyKind(k); if (kk.secret) throw new Error('This is the SECRET (service_role) key – it gives full control of the project and must never be put on devices. Copy the “anon” / “publishable” key instead, and in Supabase rotate the secret key if it was shared.');
       const c = { u, k, v: 'v-' + b64u(rand(12)), t: b64u(rand(32)) };
       const rec = await encryptData(state.db);
       await rpc('sgsmt_vault_create', { p_id: c.v, p_token: c.t, p_auth: auth, p_data: rec, p_by: session.username }, 60000, c);
@@ -550,6 +568,15 @@ const Store = (() => {
       await commit('CLOUD_CONNECT', 'GitHub ' + r);
       cloudStatus('ok', '');
       return cloudApi.linkCode();
+    },
+    /** 🛡️ security check: facts from the cloud (RLS, keys, ownership, limits) plus what this device holds; evaluated in Security.view */
+    async securityCheck() {
+      if (!cloud) return { kind: '' };
+      if (cloud.g) return { kind: 'github', repo: cloud.r, tokenKind: /^github_pat_/.test(cloud.t) ? 'fine-grained' : /^ghp_/.test(cloud.t) ? 'classic' : 'other', gh: await GHVault.audit(cloud) };
+      let server = null, old = false;
+      try { server = await rpc('sgsmt_vault_check', { p_id: cloud.v, p_token: cloud.t }, 20000); }
+      catch (e) { if (e.message === 'OLD_SCRIPT') old = true; else throw e; }
+      return { kind: 'supabase', url: cloud.u, key: keyKind(cloud.k), tokenLen: String(cloud.t || '').length, server, oldScript: old };
     },
     makeCode(o) { return CODE + b64u(enc.encode(JSON.stringify(o))); },
     linkCode() { return !cloud ? '' : cloudApi.makeCode(cloud.g ? { g: 1, r: cloud.r, t: cloud.t, b: cloud.b } : { u: cloud.u, k: cloud.k, v: cloud.v, t: cloud.t }); },
